@@ -8,7 +8,8 @@ import {
 } from "./access-jwt.js";
 import { resolveUser } from "./users.js";
 import { handleApi, json } from "./api.js";
-import { handleWhatsApp, handleWhatsAppAdmin } from "./whatsapp.js";
+import { handleWhatsApp, handleWhatsAppAdmin, sendViaBridge } from "./whatsapp.js";
+import { sendDailyReminder } from "./expiry.js";
 
 /* ---------------------------- 回应小工具 ---------------------------- */
 
@@ -317,5 +318,19 @@ export default {
     }
 
     return serveApp(request, env);
+  },
+
+  /**
+   * 排程（wrangler.toml 的 [triggers] crons）：每天早上 8 点（马来西亚）在营运群组
+   * 提醒还没解决的机器问题（空货道、没货）与待 Ella 确认的过期纪录。
+   * 没设 WA_OPS_GROUPS 或没有未结案的，就什么都不发。
+   */
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(
+      sendDailyReminder(env, sendViaBridge).then(
+        (r) => console.log(JSON.stringify({ event: "ops_daily_reminder", ...r })),
+        (e) => console.log(JSON.stringify({ event: "ops_daily_reminder_failed", error: String(e?.message || e) }))
+      )
+    );
   },
 };

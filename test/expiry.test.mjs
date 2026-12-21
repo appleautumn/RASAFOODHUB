@@ -552,3 +552,121 @@ test("原始讯息清单：看得到每一则怎么被判读", async () => {
   assert.equal(body.groupsConfigured, 1);
   assert.deepEqual(body.messages.map((m) => m.kind).sort(), ["command", "ignored"]);
 });
+
+/* ============================ 机器检查（空货道 → 问 → 提醒） ============================ */
+
+import { parseIssueCommand } from "../src/issues.js";
+import { sendDailyReminder } from "../src/expiry.js";
+
+const machinePhoto = (issues, rows = []) => fakeReader(rows, { issues });
+
+test("机器整体照片：每个问题一列、给 #号码，马上在群组问是不是没货", async () => {
+  const { env, db } = setup();
+  const spy = spySend();
+  const ai = machinePhoto([
+    { machine: "KLIA A", type: "empty_slot", slot: "24", product: "SE", detail: "货道空" },
+    { machine: "KLIA A", type: "jammed", slot: "31", product: "", detail: "卡住一半" },
+  ]);
+  const r = await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env, { ...ai, ...spy });
+  assert.equal(r.outcome, "recorded");
+  const rows = db._rows("SELECT * FROM machine_issues ORDER BY no");
+  assert.deepEqual(rows.map((x) => [x.no, x.machine_id, x.slot, x.issue_type, x.status]), [
+    [1, "KLIAA", "24", "empty_slot", "open"],
+    [2, "KLIAA", "31", "jammed", "open"],
+  ]);
+  const body = spy.sent[0].body;
+  assert.match(body, /#1 KLIA A slot 24 kosong \(SE\)/);
+  assert.match(body, /HABIS #1 #2/);
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM expiry_records").n, 0, "机器照片不会变成过期纪录");
+});
+
+test("机器照片没问题：不记、不吵", async () => {
+  const { env, db } = setup();
+  const spy = spySend();
+  await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env, { ...machinePhoto([]), ...spy });
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM machine_issues").n, 0);
+  assert.equal(spy.sent.length, 0);
+});
+
+test("HABIS / ISI / OK 用 #号码 回；已结案的不会被晚到的 HABIS 重新打开", async () => {
+  const { env, db } = setup();
+  await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env,
+    machinePhoto([{ machine: "KLIA A", type: "empty_slot", slot: "24", product: "SE" }, { machine: "KLIA A", type: "low_stock", slot: "12", product: "NGK" }]));
+  const spy = spySend();
+  await ingestOpsMessage(db, gmsg({ text: "HABIS #1" }), env, spy);
+  assert.equal(db._row("SELECT status FROM machine_issues WHERE no = 1").status, "no_stock");
+  assert.match(spy.sent[0].body, /#1 direkod HABIS/);
+
+  await ingestOpsMessage(db, gmsg({ text: "OK #2" }), env);
+  assert.equal(db._row("SELECT status FROM machine_issues WHERE no = 2").status, "false_alarm");
+
+  await ingestOpsMessage(db, gmsg({ text: "ISI #1" }), env);
+  await ingestOpsMessage(db, gmsg({ text: "HABIS #1" }), env);
+  assert.equal(db._row("SELECT status FROM machine_issues WHERE no = 1").status, "restocked");
+});
+
+test("也可以用机器名字回：ISI KLIA A 24 只关那一格；ISI KLIA A 关整台", async () => {
+  const { env, db } = setup();
+  await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env,
+    machinePhoto([{ machine: "KLIA A", type: "empty_slot", slot: "24" }, { machine: "KLIA A", type: "empty_slot", slot: "25" }]));
+  await ingestOpsMessage(db, gmsg({ text: "ISI KLIA A 24" }), env);
+  assert.deepEqual(db._rows("SELECT no, status FROM machine_issues ORDER BY no").map((r) => r.status), ["restocked", "open"]);
+  await ingestOpsMessage(db, gmsg({ text: "ISI KLIA A" }), env);
+  assert.deepEqual(db._rows("SELECT no, status FROM machine_issues ORDER BY no").map((r) => r.status), ["restocked", "restocked"]);
+});
+
+test("「ok boss」不是指令（没有 #号码、后面也不是机器）", () => {
+  assert.equal(parseIssueCommand("ok boss", FLEET), null);
+  assert.equal(parseIssueCommand("OK", FLEET), null);
+  assert.equal(parseIssueCommand("isi minyak dulu", FLEET), null);
+  assert.deepEqual(parseIssueCommand("HABIS #3 #4", FLEET).refs, [3, 4]);
+  assert.deepEqual(parseIssueCommand("ISI KLIA A slot24 A3", FLEET).slots, ["24", "a3"]);
+});
+
+test("每天早上的提醒：列出没货的、没人回的、待确认的；全清了就不发", async () => {
+  const { env, db } = setup();
+  await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env,
+    machinePhoto([{ machine: "KLIA A", type: "empty_slot", slot: "24", product: "SE" }, { machine: "TKL", type: "empty_slot", slot: "8" }]));
+  await ingestOpsMessage(db, gmsg({ text: "HABIS #1" }), env);
+  await ingestOpsMessage(db, gmsg({ text: "EXP KLIA SE 2" }), env); // 一笔待确认
+
+  const spy = spySend();
+  const r = await sendDailyReminder(env, spy.send);
+  assert.equal(r.sent, 1);
+  const body = spy.sent[0].body;
+  assert.ok(body.startsWith(BOT_PREFIX));
+  assert.match(body, /Perlu isi \/ order \(1\):\n- #1 KLIA A slot 24 kosong \(SE\)/);
+  assert.match(body, /Belum dijawab \(1\)[^\n]*\n- #2 Transit KL slot 8/);
+  assert.match(body, /Ella: 1 rekod expiry/);
+
+  await ingestOpsMessage(db, gmsg({ text: "ISI #1 #2" }), env);
+  db._exec("UPDATE expiry_records SET status = 'void'");
+  const again = spySend();
+  assert.equal((await sendDailyReminder(env, again.send)).reason, "nothing_outstanding");
+  assert.equal(again.sent.length, 0);
+});
+
+test("提醒：没设群组或关掉就不发", async () => {
+  const { env } = setup({ WA_OPS_GROUPS: "" });
+  assert.equal((await sendDailyReminder(env, async () => ({ ok: true }))).reason, "no_groups");
+  const { env: env2 } = setup({ OPS_DAILY_REMINDER: "false" });
+  assert.equal((await sendDailyReminder(env2, async () => ({ ok: true }))).reason, "disabled");
+});
+
+test("CRM：看未结案的问题、手动结案", async () => {
+  const { env, db } = setup();
+  await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env,
+    machinePhoto([{ machine: "", type: "empty_slot", slot: "24" }]));
+  const list = await api(env, STAFF, "GET", "/api/ops/issues?status=outstanding");
+  assert.equal(list.body.issues.length, 1);
+  const iss = list.body.issues[0];
+  assert.equal(iss.machineId, "", "看不出机器就空着，给 Ella 补");
+  const done = await api(env, STAFF, "PATCH", `/api/ops/issues/${iss.id}`, { machineId: "KLIAB", status: "restocked" });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.issue.status, "restocked");
+  assert.equal((await api(env, STAFF, "GET", "/api/ops/issues?status=outstanding")).body.issues.length, 0);
+});
+
+test("排程 handler 有接上", async () => {
+  assert.equal(typeof worker.scheduled, "function");
+});

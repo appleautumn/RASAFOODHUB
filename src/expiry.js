@@ -25,6 +25,16 @@
 
 import { nowIso } from "./sql.js";
 import { matchMachine, listMachines, normalize } from "./machines.js";
+import {
+  parseIssueCommand,
+  applyIssueCommands,
+  insertIssues,
+  askAboutIssues,
+  listIssues,
+  rowToIssue,
+  buildDailyReminder,
+  ISSUE_TYPES,
+} from "./issues.js";
 
 export const OPS_ACTOR = "system:ops-group";
 /** 系统在群组里回覆的开头。自己的回覆会以 fromMe 回来，看到这个就跳过，不会自己回自己。 */
@@ -437,15 +447,31 @@ export async function ingestOpsMessage(db, raw, env, deps = {}) {
   const who = senderName || sender;
 
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const parsed = lines.map((l) => parseCommandLine(l, products)).filter(Boolean);
+  // 机器检查的回覆（HABIS / ISI / OK）先挑出来，其余的才当过期指令解析
+  const issueCmds = [];
+  const otherLines = [];
+  for (const l of lines) {
+    const c = parseIssueCommand(l, machines);
+    if (c) issueCmds.push(c);
+    else otherLines.push(l);
+  }
+  const parsed = otherLines.map((l) => parseCommandLine(l, products)).filter(Boolean);
+  const machineName = (i) => machines.find((m) => m.machineId === i.machineId)?.locationName || i.machineText;
 
   // 有一行看得懂就走指令。整则没有一行看得懂（例如「Expired 3 egg mayo kat klia a」
   // 刚好用 EXPIRED 开头）就当成自由文字交给模型，不回「看不懂」吵人。
   let result;
-  if (parsed.some((p) => p.ok)) {
-    result = await applyCommands(db, parsed, { day, msgId, who, machines, products });
+  if (issueCmds.length || parsed.some((p) => p.ok)) {
+    result = parsed.some((p) => p.ok)
+      ? await applyCommands(db, parsed, { day, msgId, who, machines, products })
+      : { kind: "command", outcome: "recorded", replies: [], recorded: 0, review: 0, detail: "" };
+    if (issueCmds.length) {
+      const r = await applyIssueCommands(db, issueCmds, { actor: `${OPS_ACTOR}:${who}`.slice(0, 120), machineName });
+      result.replies.push(...r.replies);
+      result.recorded += r.changed;
+    }
   } else if (hasMedia || LOOKS_LIKE_REPORT.test(text)) {
-    result = await applyAiReport(db, env, deps, { text, media: raw.media, day, msgId, sender, iso, machines, products });
+    result = await applyAiReport(db, env, deps, { text, media: raw.media, day, msgId, sender, iso, machines, products, machineName });
   } else {
     result = { kind: "ignored", outcome: "none", replies: [], recorded: 0, review: 0 };
   }
@@ -603,7 +629,7 @@ async function markZero(db, machineId, productCode, who) {
   return true;
 }
 
-async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, iso, machines, products }) {
+async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, iso, machines, products, machineName }) {
   // 照片多半是一张一张发，机器名字写在前后那则文字里。把同一个人最近 15 分钟的文字一起给模型。
   const since = new Date(Date.parse(iso) - 15 * 60 * 1000).toISOString();
   const { results: recent = [] } = sender
@@ -633,8 +659,29 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
       detail: `模型没读成（${scan.error}${scan.detail ? "：" + scan.detail : ""}），这则要人自己看`,
     };
   }
+  // 机器整体照片看到的问题：一个问题一列，马上在群组问「是不是没货」
+  const issueReplies = [];
+  let issueCount = 0;
+  if (scan.issues?.length) {
+    const toInsert = scan.issues.map((it) => {
+      const hit = matchOpsMachine(it.machine, machines);
+      return { ...it, machineId: hit.machine?.machineId || "", machineText: it.machine || "" };
+    });
+    const saved = await insertIssues(db, toInsert, { msgId, day, actor: OPS_ACTOR });
+    issueCount = saved.length;
+    issueReplies.push(...askAboutIssues(saved, machineName));
+    if (saved.some((i) => !i.machineId)) issueReplies.push("Mesin mana? Tulis nama mesin supaya Ella boleh betulkan.");
+  }
+
   if (scan.notReport || !scan.rows.length) {
-    return { kind: "ai", outcome: "none", replies: [], recorded: 0, review: 0, detail: scan.reason || "" };
+    return {
+      kind: "ai",
+      outcome: issueCount ? "recorded" : "none",
+      replies: issueReplies,
+      recorded: issueCount,
+      review: 0,
+      detail: [scan.reason, issueCount ? `机器检查：${issueCount} 个问题` : ""].filter(Boolean).join("；"),
+    };
   }
 
   const recorded = 0;
@@ -675,14 +722,14 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
   }
 
   // 有把握的回一句「收到」让 driver 知道照片有被读；拿不准的才问他。
-  const replies = [];
+  const replies = [...issueReplies];
   if (ok.length) replies.push(`Diterima: ${ok.join("; ")} — menunggu semakan Ella.`);
   if (ask.length) replies.push(`Perlu semak: ${ask.join(" | ")}`);
   return {
     kind: "ai",
     outcome: "needs_review",
     replies,
-    recorded,
+    recorded: recorded + issueCount,
     review,
     detail: scan.reason || "",
   };
@@ -705,7 +752,9 @@ export function buildPrompt({ text, context = [], machines = [], products = [], 
     .join("\n");
 
   return `你在帮一家自动贩卖机公司整理 driver 在 WhatsApp 群组里的回报。今天是 ${today}（马来西亚）。
-driver 会拍机器里或取货口的过期食物，或者写一句话，例如「KLIA A SE 2 exp 12/12」。
+driver 会发两种照片：
+1. 过期 / 回收 / 破损的食物特写，或者写一句话，例如「KLIA A SE 2 exp 12/12」→ 放进 rows
+2. 补货后拍的**机器整体正面照** → 检查货道，把看到的问题放进 issues
 
 机器清单：
 ${machineLines || "（清单是空的）"}
@@ -728,12 +777,20 @@ ${text ? `> ${text}` : "（没有文字，只有照片）"}
 - sure：机器、产品、数量三样都有把握就 true，任何一样是猜的就 false
 - question：sure 是 false 时，用一句简短的马来文问 driver 要补什么；否则 ""
 
+机器整体照片的问题放进 issues，每个问题一列：
+- machine：哪台机（照机器清单写法；看不出来填 ""）
+- type："empty_slot"（货道整个空了）、"low_stock"（只剩一两个）、"jammed"（卡货、掉一半、歪掉）、"display"（萤幕黑、灯不亮、付款机异常）、"other"
+- slot：货道号码，照片上看得到就照写（例如 "24"）；看不到就写位置（例如 "baris 3 kiri 2"）
+- product：这一格原本放什么（看价签、旁边的货）；看不出来填 ""
+- detail：一句简短说明
+只列**确定**看得到的问题；看不清楚的那一区不要猜有问题。机器照片里没问题就给空阵列。
+
 规则：
 - **不要猜**。看不清楚就留空并把 sure 设 false。这些数字会拿去对帐。
-- 这则根本不是过期 / 回收 / 破损回报（闲聊、问路、OK boss…）就把 not_report 设 true、rows 给空阵列。
+- 这则根本不是回报（闲聊、问路、OK boss…）就把 not_report 设 true、rows 与 issues 都给空阵列。
 - 只输出 JSON，不要任何其他文字。
 
-{"not_report": false, "reason": "", "rows": [{"machine": "", "product": "", "qty": 0, "expiry_date": "", "reason": "in_machine", "sure": true, "question": ""}]}`;
+{"not_report": false, "photo_type": "expiry", "reason": "", "rows": [{"machine": "", "product": "", "qty": 0, "expiry_date": "", "reason": "in_machine", "sure": true, "question": ""}], "issues": [{"machine": "", "type": "empty_slot", "slot": "", "product": "", "detail": ""}]}`;
 }
 
 export async function readReport(env, { text, media, context, machines, products, today, fetchImpl = fetch }) {
@@ -755,7 +812,7 @@ export async function readReport(env, { text, media, context, machines, products
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: String(env.OPS_MODEL || env.RECEIPT_MODEL || env.AI_MODEL || "").trim() || DEFAULT_MODEL,
-        max_tokens: 800,
+        max_tokens: 1200,
         output_config: { effort: "low" },
         messages: [{ role: "user", content }],
       }),
@@ -803,7 +860,17 @@ export function normalizeReport(parsed, today) {
       question: String(r?.question || "").trim().slice(0, 200),
     };
   });
-  return { notReport: parsed.not_report === true, reason: String(parsed.reason || "").slice(0, 200), rows };
+  const issues = (Array.isArray(parsed.issues) ? parsed.issues : []).slice(0, 30)
+    .map((i) => ({
+      machine: String(i?.machine || "").trim().slice(0, 80),
+      type: ISSUE_TYPES.includes(i?.type) ? i.type : "other",
+      slot: String(i?.slot || "").trim().slice(0, 40),
+      product: String(i?.product || "").trim().slice(0, 60),
+      detail: String(i?.detail || "").trim().slice(0, 200),
+    }))
+    // 一列什么都没写的不算问题
+    .filter((i) => i.slot || i.detail || i.product);
+  return { notReport: parsed.not_report === true, reason: String(parsed.reason || "").slice(0, 200), rows, issues };
 }
 
 /* ============================ 报表 ============================ */
@@ -932,6 +999,38 @@ export async function handleExpiryApi(request, env, url, user) {
       }
       if (stmts.length) await db.batch(stmts);
       return json({ ok: true, products: await listProducts(db) });
+    }
+    return json({ ok: false, error: "method_not_allowed" }, 405);
+  }
+
+  /* ---------------------------- 机器检查 ---------------------------- */
+  if (seg[1] === "ops" && seg[2] === "issues") {
+    if (seg.length === 3 && method === "GET") {
+      return json({ ok: true, issues: await listIssues(db, { status: q.get("status") || "", from: q.get("from") || "" }) });
+    }
+    const id = seg[3] ? decodeURIComponent(seg[3]) : "";
+    if (seg.length === 4 && ID_RE.test(id) && method === "PATCH") {
+      const parsed = await readBody(request);
+      if (!parsed.ok) return json({ ok: false, error: "bad_json" }, 400);
+      const b = parsed.body || {};
+      const sets = [];
+      const binds = [];
+      if ("status" in b) {
+        if (!["open", "no_stock", "restocked", "false_alarm"].includes(b.status)) return json({ ok: false, error: "bad_status" }, 400);
+        sets.push("status = ?"); binds.push(b.status);
+      }
+      if ("machineId" in b) { sets.push("machine_id = ?"); binds.push(String(b.machineId || "").trim().slice(0, 40)); }
+      if ("slot" in b) { sets.push("slot = ?"); binds.push(String(b.slot || "").trim().slice(0, 40)); }
+      if ("productText" in b) { sets.push("product_text = ?"); binds.push(String(b.productText || "").trim().slice(0, 60)); }
+      if ("resolutionNote" in b) { sets.push("resolution_note = ?"); binds.push(String(b.resolutionNote || "").slice(0, 500)); }
+      if (!sets.length) return json({ ok: false, error: "nothing_to_update" }, 400);
+      const res = await db
+        .prepare(`UPDATE machine_issues SET ${sets.join(", ")}, updated_at = ?, updated_by = ? WHERE id = ?`)
+        .bind(...binds, nowIso(), actor, id)
+        .run();
+      if ((res.meta?.changes ?? 0) === 0) return json({ ok: false, error: "not_found" }, 404);
+      const row = await db.prepare("SELECT * FROM machine_issues WHERE id = ?").bind(id).first();
+      return json({ ok: true, issue: rowToIssue(row) });
     }
     return json({ ok: false, error: "method_not_allowed" }, 405);
   }
@@ -1082,4 +1181,27 @@ export async function handleExpiryApi(request, env, url, user) {
   }
 
   return json({ ok: false, error: "not_found" }, 404);
+}
+
+/* ============================ 每天早上的提醒 ============================ */
+
+/**
+ * 由 Worker 的排程（wrangler.toml [triggers]，每天 08:00 马来西亚时间）呼叫。
+ * 把还没结案的机器问题、待 Ella 确认的过期纪录列一次，发到每个营运群组。
+ * 没东西就不发。OPS_DAILY_REMINDER=false 可以关掉。
+ */
+export async function sendDailyReminder(env, send) {
+  const groups = [...opsGroups(env)];
+  if (!groups.length || !env?.DB) return { sent: 0, reason: "no_groups" };
+  if (String(env.OPS_DAILY_REMINDER ?? "true").toLowerCase() === "false") return { sent: 0, reason: "disabled" };
+  const machines = await listMachines(env.DB);
+  const machineName = (i) => machines.find((m) => m.machineId === i.machineId)?.locationName || i.machineText;
+  const text = await buildDailyReminder(env.DB, machineName);
+  if (!text) return { sent: 0, reason: "nothing_outstanding" };
+  let sent = 0;
+  for (const to of groups) {
+    const r = await send(env, { to, body: `${BOT_PREFIX} ${text}` }).catch(() => ({ ok: false }));
+    if (r?.ok) sent++;
+  }
+  return { sent };
 }

@@ -381,3 +381,37 @@ CREATE TABLE IF NOT EXISTS remote_drops (
 
 CREATE INDEX IF NOT EXISTS idx_drops_date ON remote_drops(drop_date);
 CREATE INDEX IF NOT EXISTS idx_drops_match ON remote_drops(machine_id, product_code, drop_date);
+
+-- 机器整体照片里看到的问题（空货道、卡货、萤幕黑…）。一列一个问题。
+-- 发现后系统马上在群组问「是不是没货？」，回覆之前一直是 open；每天早上会提醒还没解决的。
+CREATE TABLE IF NOT EXISTS machine_issues (
+  id            TEXT PRIMARY KEY,
+  -- 给群组里叫的短号码（#12），比 UUID 好打
+  no            INTEGER NOT NULL UNIQUE,
+  source_msg_id TEXT NOT NULL DEFAULT '',
+  found_date    TEXT NOT NULL,
+  machine_id    TEXT NOT NULL DEFAULT '',
+  machine_text  TEXT NOT NULL DEFAULT '',
+  --   empty_slot  货道空了        low_stock  快没了
+  --   jammed      卡货 / 掉一半   display    萤幕 / 灯 / 付款机异常
+  --   other       其他（脏、标价、门没关好…）
+  issue_type    TEXT NOT NULL CHECK (issue_type IN ('empty_slot', 'low_stock', 'jammed', 'display', 'other')),
+  -- 货道号码（照片上看得到就照写，看不到写位置，例如「第 3 排左 2」）
+  slot          TEXT NOT NULL DEFAULT '',
+  -- 这一格原本放什么（看价签或旁边的货猜的，可能是空的）
+  product_text  TEXT NOT NULL DEFAULT '',
+  detail        TEXT NOT NULL DEFAULT '',
+  --   open        刚发现，等人回覆
+  --   no_stock    确认是没货 —— 要补货 / 要订货
+  --   restocked   已补上（结案）
+  --   false_alarm 不是问题（结案）
+  status        TEXT NOT NULL DEFAULT 'open'
+                CHECK (status IN ('open', 'no_stock', 'restocked', 'false_alarm')),
+  resolution_note TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  updated_by    TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_issues_status ON machine_issues(status, found_date);
+CREATE INDEX IF NOT EXISTS idx_issues_machine ON machine_issues(machine_id, status);

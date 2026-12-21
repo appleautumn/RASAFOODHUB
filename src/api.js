@@ -279,7 +279,7 @@ export async function handleApi(request, env, url, user) {
   /* ------------------------ Expiry / remote drop ------------------------ */
 
   // driver 群组回报的过期纪录、remote drop 核对、产品成本。逻辑全在 expiry.js。
-  if (seg[1] === "expiry" || seg[1] === "drops" || (seg[1] === "ops" && (seg[2] === "products" || seg[2] === "messages" || seg[2] === "media"))) {
+  if (seg[1] === "expiry" || seg[1] === "drops" || (seg[1] === "ops" && (seg[2] === "products" || seg[2] === "messages" || seg[2] === "media" || seg[2] === "issues"))) {
     return handleExpiryApi(request, env, url, user);
   }
 

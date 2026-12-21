@@ -3950,6 +3950,13 @@ const DROP_CHECK = {
   pending: { label: "待回收", tone: "slate" },
   void: { label: "作废", tone: "slate" },
 };
+const ISSUE_TYPE_LABEL = { empty_slot: "货道空了", low_stock: "快没货", jammed: "卡货", display: "萤幕 / 付款机", other: "其他" };
+const ISSUE_STATUS = {
+  open: { label: "等回覆", tone: "amber" },
+  no_stock: { label: "没货，要补 / 订", tone: "red" },
+  restocked: { label: "已补货", tone: "green" },
+  false_alarm: { label: "误报", tone: "slate" },
+};
 const OPS_OUTCOME = {
   recorded: { label: "已记录", tone: "green" },
   needs_review: { label: "待确认", tone: "amber" },
@@ -4000,6 +4007,7 @@ function Expiry({ machines, isAdmin, setToast }) {
   const [products, setProducts] = useState([]);
   const [review, setReview] = useState([]);
   const [messages, setMessages] = useState({ list: [], groupsConfigured: null });
+  const [issueCount, setIssueCount] = useState(0);
   const [err, setErr] = useState("");
 
   const machineName = useCallback(
@@ -4030,16 +4038,26 @@ function Expiry({ machines, isAdmin, setToast }) {
     }
   }, []);
 
+  const loadIssueCount = useCallback(async () => {
+    try {
+      setIssueCount((await opsCall("/api/ops/issues?status=outstanding")).issues.length);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
+
   useEffect(() => {
     loadProducts();
     loadReview();
     loadMessages();
-  }, [loadProducts, loadReview, loadMessages]);
+    loadIssueCount();
+  }, [loadProducts, loadReview, loadMessages, loadIssueCount]);
 
   const msgById = useMemo(() => new Map(messages.list.map((m) => [m.id, m])), [messages.list]);
 
   const TABS = [
     { id: "review", label: `待确认${review.length ? ` (${review.length})` : ""}` },
+    { id: "issues", label: `机器检查${issueCount ? ` (${issueCount})` : ""}` },
     { id: "records", label: "全部纪录" },
     { id: "drops", label: "Remote drop 核对" },
     { id: "report", label: "报表" },
@@ -4055,6 +4073,7 @@ function Expiry({ machines, isAdmin, setToast }) {
             <h2 className="text-sm font-semibold">Expiry 过期纪录</h2>
             <p className="text-xs text-slate-500">
               driver 打的固定指令直接记好；照片由 AI 读成「待确认」，对照原图按确认后才进报表。
+              机器整体照片里的空货道会马上在群组问，没解决的每天早上 8 点提醒。
             </p>
           </div>
         </div>
@@ -4097,6 +4116,9 @@ function Expiry({ machines, isAdmin, setToast }) {
           setToast={setToast}
           setErr={setErr}
         />
+      )}
+      {tab === "issues" && (
+        <ExpiryIssues machines={machines} machineName={machineName} msgById={msgById} setToast={setToast} setErr={setErr} onChange={loadIssueCount} />
       )}
       {tab === "records" && (
         <ExpiryRecords machines={machines} products={products} machineName={machineName} setToast={setToast} setErr={setErr} onChange={loadReview} />
@@ -4767,5 +4789,114 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
       </div>
       {!isAdmin && <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">只有 admin 能改成本。</div>}
     </section>
+  );
+}
+
+function ExpiryIssues({ machines, machineName, msgById, setToast, setErr, onChange }) {
+  const [filter, setFilter] = useState("outstanding");
+  const [issues, setIssues] = useState([]);
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const qs = filter === "all" ? `from=${mytDate(-30)}` : "status=outstanding";
+      setIssues((await opsCall(`/api/ops/issues?${qs}`)).issues);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, [filter, setErr]);
+  useEffect(() => { load(); }, [load]);
+
+  const patch = async (i, body, msg) => {
+    setBusy(i.id);
+    try {
+      await opsCall(`/api/ops/issues/${encodeURIComponent(i.id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      setToast(msg);
+      await load();
+      onChange();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <section className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white px-4 py-3">
+        {[["outstanding", "未结案"], ["all", "最近 30 天全部"]].map(([k, v]) => (
+          <button key={k} onClick={() => setFilter(k)} className={cx("rounded px-3 py-1 text-sm", filter === k ? "bg-slate-800 text-white" : "bg-slate-100")}>
+            {v}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-slate-500">
+          群组里回 <span className="font-mono">HABIS #12</span>（没货）/ <span className="font-mono">ISI #12</span>（已补）/ <span className="font-mono">OK #12</span>（误报）也一样。
+        </span>
+      </section>
+
+      {!issues.length && (
+        <section className="rounded border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
+          <Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />
+          {filter === "outstanding" ? "没有未结案的机器问题。" : "最近 30 天没有机器问题。"}
+        </section>
+      )}
+
+      {issues.map((i) => {
+        const src = msgById.get(i.sourceMsgId);
+        const st = ISSUE_STATUS[i.status];
+        const live = i.status === "open" || i.status === "no_stock";
+        return (
+          <section key={i.id} className={cx("rounded border bg-white", i.status === "no_stock" ? "border-red-200" : live ? "border-amber-200" : "border-slate-200")}>
+            <div className="flex flex-col gap-4 p-4 sm:flex-row">
+              {src?.hasPhoto && (
+                <a href={`/api/ops/media/${encodeURIComponent(src.id)}`} target="_blank" rel="noreferrer" className="shrink-0" title="点开看原图">
+                  <img
+                    src={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                    alt="机器照片"
+                    loading="lazy"
+                    className="h-40 w-40 rounded border border-slate-200 bg-slate-50 object-contain"
+                  />
+                </a>
+              )}
+              <div className="min-w-0 flex-1 space-y-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-base font-semibold">#{i.no}</span>
+                  <Pill tone={st.tone}>{st.label}</Pill>
+                  <span className="text-xs text-slate-500">{i.foundDate}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {i.machineId ? (
+                    <span className="font-medium">{machineName(i.machineId)}</span>
+                  ) : (
+                    <select
+                      value=""
+                      onChange={(e) => patch(i, { machineId: e.target.value }, "已补上机器")}
+                      className={cx(inputCls, "w-48 border-amber-400")}
+                    >
+                      <option value="">{i.machineText ? `「${i.machineText}」是哪台？` : "看不出机器，选一台"}</option>
+                      {machines.filter((m) => m.status !== "retired").map((m) => <option key={m.id} value={m.machineId}>{m.locationName}</option>)}
+                    </select>
+                  )}
+                  <span>{ISSUE_TYPE_LABEL[i.issueType]}</span>
+                  {i.slot && <span>货道 <span className="font-mono">{i.slot}</span></span>}
+                  {i.productText && <span className="text-slate-600">原本放：{i.productText}</span>}
+                </div>
+                {i.detail && <div className="text-xs text-slate-500">{i.detail}</div>}
+                {!live && i.updatedBy && <div className="text-xs text-slate-400">由 {i.updatedBy} 结案</div>}
+              </div>
+              {live && (
+                <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
+                  {i.status === "open" && (
+                    <Btn variant="danger" disabled={busy === i.id} onClick={() => patch(i, { status: "no_stock" }, `#${i.no} 标成没货`)}>没货</Btn>
+                  )}
+                  <Btn variant="primary" disabled={busy === i.id} onClick={() => patch(i, { status: "restocked" }, `#${i.no} 已补货`)}>已补货</Btn>
+                  <Btn disabled={busy === i.id} onClick={() => patch(i, { status: "false_alarm" }, `#${i.no} 标成误报`)}>误报</Btn>
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
