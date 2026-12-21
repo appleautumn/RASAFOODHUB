@@ -219,3 +219,36 @@ npx wrangler d1 execute rasa-crm --remote \
 产出的静态档放进 `public/`（`wrangler.toml` 的 `[assets]` 会把它服务出去）；
 如果你的静态档是别的方式提供的，改 `src/index.js` 里的 `serveApp()` 即可 ——
 验证与角色的部分不用动。
+
+---
+
+## Expiry 模组（driver 群组 → 过期纪录 / remote drop 核对）
+
+driver 在 WhatsApp 群组回报过期、Ella 记 remote drop，桥接机把**指定群组**的讯息转进来，
+Worker 记成纪录，CRM 的「Expiry 过期」页确认、核对、看报表。客服私讯完全不受影响。
+
+### 群组里怎么打（固定格式不经过 AI，一个字都不会读歪）
+
+| 谁 | 打什么 | 意思 |
+|---|---|---|
+| Ella | `DROP KLIA A SE 3` | 远端弹了 3 个 SE 到取货口（一行可以接多个：`DROP KLIA A SE 3 SC 2`） |
+| Khai | `KUTIP KLIA A SE 3` | 从取货口回收 3 个 |
+| Khai | `EXP KLIA A NGK 2 19/12` | 货道上过期 2 个，有效日期 19/12（日期可省略） |
+| Khai | `ROSAK KLIA A SC 1` | 破损 1 个 |
+| Khai | `ZERO KLIA A SE` | 到了取货口是空的（被人拿走了） |
+
+照片或自由文字交给 Claude 读；机器或产品对不上清单、或模型拿不准的，一律进「待确认」，
+**不进报表**，并在群组回问一句。机器名字照「机器清单」页的点位名或别名比对（`KLIA A` / `KLIA B` 分得出来）。
+
+### 上线步骤
+
+1. `npm run db:migrate`（套用 `migrations/0006_expiry.sql`，只加表，不动既有资料）
+2. 「机器清单」页确认每台机的点位名或别名就是 driver 平常的叫法（KLIA A、SC A、TKL…）
+3. 找群组 ID：桥接机先不设，在 driver 群组发一句话，Railway 日志会出现 `group_ignored`，里面的 `jid` 就是
+4. 两边都设同一个群组 ID（两边各自把关，任一边没设都不会收）：
+   - Railway 桥接机 → Variables：`WA_OPS_GROUPS=120363…@g.us`
+   - Worker：`npx wrangler secret put WA_OPS_GROUPS`
+5. 选填：`OPS_AUTO_REPLY=false` = 只记不在群组回覆；`OPS_MODEL` = 读照片用的模型
+
+核对规则：每笔 drop 用同一台机、同一个产品、drop 当天或之后的「取货口回收」先进先出去抵；
+超过 8 天没回收算逾期。产品单位成本（材料 + 包装）在「产品成本」分页，只有 admin 能改。

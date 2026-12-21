@@ -47,6 +47,8 @@ server.listen(config.port, () => {
     spoolPath: config.spoolPath,
     restoredFromSpool: queue.length,
     hasServiceToken: Boolean(config.accessClientId && config.accessClientSecret),
+    // 放行了几个内部营运群组。0 = Expiry 模组收不到任何群组讯息
+    opsGroups: config.opsGroups.size,
   });
 });
 

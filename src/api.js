@@ -24,6 +24,7 @@ import { caseSummary, caseStatus, mergeIntake } from "./casefile.js";
 import { PLAYBOOK_KEY, parsePlaybook, buildSystemPrompt, DEFAULT_SCENARIOS, withNewDefaults } from "./playbook.js";
 import { draftReply } from "./ai.js";
 import { listMachines, upsertMachine, deleteMachine, parseMachineList } from "./machines.js";
+import { handleExpiryApi } from "./expiry.js";
 
 /* ---------------------------- 回应小工具 ---------------------------- */
 
@@ -274,6 +275,13 @@ export async function handleApi(request, env, url, user) {
   }
 
   /* --------------------------- settings --------------------------- */
+
+  /* ------------------------ Expiry / remote drop ------------------------ */
+
+  // driver 群组回报的过期纪录、remote drop 核对、产品成本。逻辑全在 expiry.js。
+  if (seg[1] === "expiry" || seg[1] === "drops" || (seg[1] === "ops" && (seg[2] === "products" || seg[2] === "messages"))) {
+    return handleExpiryApi(request, env, url, user);
+  }
 
   /* ---------------------------- 机器清单 ---------------------------- */
 
