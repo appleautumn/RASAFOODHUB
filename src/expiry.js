@@ -16,9 +16,9 @@
  *        ZERO KLIA A SE            到了取货口是空的（被人拿走了）
  *      一行可以接好几个产品：DROP KLIA A SE 3 SC 2
  *
- *   2. **照片与自由文字** —— 交给模型读。读出来的机器与产品还要对回清单；
- *      对不上、或模型自己说拿不准的，一律标成「待确认」，不进报表，
- *      并在群组里回问一句。
+ *   2. **照片与自由文字** —— 交给模型读，读出来的**一律是「待确认」**：
+ *      Ella 在 CRM 对照原图看一眼、按确认，才算数、进报表。
+ *      模型自己拿不准、或机器 / 产品对不上清单的，另外标出原因，并在群组回问 driver。
  *
  * 跟收据同一个原则：**读不出来就说读不出来**。日期、数量不准猜。
  */
@@ -31,6 +31,11 @@ export const OPS_ACTOR = "system:ops-group";
 export const BOT_PREFIX = "🤖";
 
 export const REASONS = ["in_machine", "pickup_tray", "damaged"];
+/** 照片超过这个大小就不存（D1 单列上限约 2 MB，base64 会再大三分之一） */
+export const MEDIA_MAX_BASE64 = 1_900_000;
+/** 照片留几天。纪录确认完就用不到了，不留着占空间。 */
+export const MEDIA_KEEP_DAYS = 60;
+
 /** remote drop 超过几天还没回收就算逾期 —— 一般机器一周去一次，留一天缓冲 */
 export const OVERDUE_DAYS = 8;
 
@@ -419,6 +424,9 @@ export async function ingestOpsMessage(db, raw, env, deps = {}) {
     .run();
   if ((inserted.meta?.changes ?? 0) === 0) return { status: "duplicate", id: platformMsgId };
 
+  // 照片先存起来 —— AI 读的纪录都要 Ella 对照原图确认。顺手清掉太旧的照片。
+  if (hasMedia) await storeMedia(db, msgId, raw.media);
+
   // 系统自己的回覆会以 fromMe 回来 —— 跳过，不然会自己回自己。
   // 但同一支手机上的人（例如 Ella 用公司号码）打的指令照样要收，所以只看开头记号。
   if (fromMe && text.trim().startsWith(BOT_PREFIX)) {
@@ -464,6 +472,20 @@ export async function ingestOpsMessage(db, raw, env, deps = {}) {
     review: result.review,
     replied,
   };
+}
+
+async function storeMedia(db, msgId, media) {
+  const type = String(media?.mimetype || "").toLowerCase().split(";")[0].trim();
+  const data = String(media?.dataBase64 || "");
+  if (!type.startsWith("image/") || !data || data.length > MEDIA_MAX_BASE64) return false;
+  const now = nowIso();
+  const cutoff = new Date(Date.now() - MEDIA_KEEP_DAYS * 86400000).toISOString();
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO ops_media (msg_id, mimetype, data_base64, bytes, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(msgId, type, data, Math.floor((data.length * 3) / 4), now),
+    db.prepare("DELETE FROM ops_media WHERE created_at < ?").bind(cutoff),
+  ]);
+  return true;
 }
 
 function toSeconds(value) {
@@ -615,7 +637,7 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
     return { kind: "ai", outcome: "none", replies: [], recorded: 0, review: 0, detail: scan.reason || "" };
   }
 
-  let recorded = 0;
+  const recorded = 0;
   let review = 0;
   const ok = [];
   const ask = [];
@@ -629,7 +651,9 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
     if (!REASONS.includes(row.reason)) why.push("看不出是机内过期、取货口回收还是破损");
     if (!row.sure) why.push(row.question ? `模型拿不准：${row.question}` : "模型拿不准");
 
-    const status = why.length ? "needs_review" : "confirmed";
+    // 照片读出来的一律先「待确认」—— Ella 对照原图按确认才算数。
+    // why 是空的 = 模型有把握、清单也对得上，Ella 通常看一眼就能按；有内容就是要特别看的地方。
+    const status = "needs_review";
     await insertRecord(db, {
       sourceMsgId: msgId,
       foundDate: day,
@@ -641,20 +665,22 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
       expiryDate: row.expiryDate,
       reason: REASONS.includes(row.reason) ? row.reason : "in_machine",
       status,
-      reviewNote: why.join("；"),
+      reviewNote: why.length ? why.join("；") : "AI 已读照片，请对照原图确认",
     }, OPS_ACTOR);
 
     const label = `${hit.machine?.locationName || row.machine || "?"} ${product?.code || row.product || "?"} ${row.qty || "?"}${row.expiryDate ? ` (exp ${row.expiryDate.slice(8)}/${row.expiryDate.slice(5, 7)})` : ""}`;
-    if (status === "confirmed") { recorded++; ok.push(label); }
-    else { review++; ask.push(row.question ? `${label}: ${row.question}` : `${label}: sila sahkan mesin/produk/qty.`); }
+    review++;
+    if (why.length) ask.push(row.question ? `${label}: ${row.question}` : `${label}: sila sahkan mesin/produk/qty.`);
+    else ok.push(label);
   }
 
+  // 有把握的回一句「收到」让 driver 知道照片有被读；拿不准的才问他。
   const replies = [];
-  if (ok.length) replies.push(`Direkod: ${ok.join("; ")}`);
+  if (ok.length) replies.push(`Diterima: ${ok.join("; ")} — menunggu semakan Ella.`);
   if (ask.length) replies.push(`Perlu semak: ${ask.join(" | ")}`);
   return {
     kind: "ai",
-    outcome: review ? "needs_review" : "recorded",
+    outcome: "needs_review",
     replies,
     recorded,
     review,
@@ -910,11 +936,32 @@ export async function handleExpiryApi(request, env, url, user) {
     return json({ ok: false, error: "method_not_allowed" }, 405);
   }
 
+  /* ------------------------------ 照片 ------------------------------ */
+  if (seg[1] === "ops" && seg[2] === "media" && method === "GET") {
+    const id = seg[3] ? decodeURIComponent(seg[3]) : "";
+    if (!ID_RE.test(id)) return json({ ok: false, error: "not_found" }, 404);
+    const row = await db.prepare("SELECT mimetype, data_base64 FROM ops_media WHERE msg_id = ?").bind(id).first();
+    if (!row) return json({ ok: false, error: "not_found", detail: "照片没存（太大、或超过 60 天已删除）" }, 404);
+    const bin = Uint8Array.from(atob(row.data_base64), (c) => c.charCodeAt(0));
+    return new Response(bin, {
+      headers: {
+        "content-type": row.mimetype,
+        // 只给登入的人看；浏览器可以快取一天，省得每张卡片重新下载
+        "cache-control": "private, max-age=86400",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
   /* --------------------------- 原始讯息 --------------------------- */
   if (seg[1] === "ops" && seg[2] === "messages" && method === "GET") {
     const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 50));
     const { results = [] } = await db
-      .prepare("SELECT id, sender, sender_name, from_me, body, has_media, ts, kind, outcome, detail FROM ops_messages ORDER BY ts DESC LIMIT ?")
+      .prepare(
+        `SELECT m.id, m.sender, m.sender_name, m.from_me, m.body, m.has_media, m.ts, m.kind, m.outcome, m.detail,
+                EXISTS (SELECT 1 FROM ops_media x WHERE x.msg_id = m.id) AS has_photo
+           FROM ops_messages m ORDER BY m.ts DESC LIMIT ?`
+      )
       .bind(limit)
       .all();
     return json({
@@ -922,7 +969,7 @@ export async function handleExpiryApi(request, env, url, user) {
       groupsConfigured: opsGroups(env).size,
       messages: results.map((r) => ({
         id: r.id, sender: r.sender, senderName: r.sender_name, fromMe: Boolean(r.from_me), body: r.body,
-        hasMedia: Boolean(r.has_media), ts: r.ts, kind: r.kind, outcome: r.outcome, detail: r.detail,
+        hasMedia: Boolean(r.has_media), hasPhoto: Boolean(r.has_photo), ts: r.ts, kind: r.kind, outcome: r.outcome, detail: r.detail,
       })),
     });
   }

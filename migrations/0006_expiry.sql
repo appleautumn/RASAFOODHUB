@@ -38,6 +38,19 @@ CREATE TABLE IF NOT EXISTS ops_messages (
 CREATE INDEX IF NOT EXISTS idx_ops_messages_ts ON ops_messages(ts);
 CREATE INDEX IF NOT EXISTS idx_ops_messages_sender_ts ON ops_messages(sender, ts);
 
+-- driver 发的照片。AI 读完的纪录一律「待确认」，Ella 要对照原图按确认，所以照片得留着。
+-- WhatsApp 传来的照片多半 100–300 KB；超过 D1 单列上限（约 2 MB）的就不存，纪录照样有，
+-- 只是那一笔看不到原图。超过 60 天的照片自动删掉（那时纪录早就确认完了）。
+CREATE TABLE IF NOT EXISTS ops_media (
+  msg_id      TEXT PRIMARY KEY,        -- ops_messages.id
+  mimetype    TEXT NOT NULL,
+  data_base64 TEXT NOT NULL,
+  bytes       INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ops_media_created ON ops_media(created_at);
+
 -- 产品与单位成本。成本只拿来算「这个月过期丢掉多少钱」，
 -- 数字以 Rasahub Food Cost 的材料 + 包装为准（不含人工，人工已在固定成本里）。
 CREATE TABLE IF NOT EXISTS ops_products (

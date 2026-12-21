@@ -4054,7 +4054,7 @@ function Expiry({ machines, isAdmin, setToast }) {
           <div>
             <h2 className="text-sm font-semibold">Expiry 过期纪录</h2>
             <p className="text-xs text-slate-500">
-              driver 群组的回报自动记进来。系统拿不准的放在「待确认」，确认后才进报表。
+              driver 打的固定指令直接记好；照片由 AI 读成「待确认」，对照原图按确认后才进报表。
             </p>
           </div>
         </div>
@@ -4210,7 +4210,11 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
                   {r.productText || "（没写产品）"} {r.qty || "?"}
                 </span>
               </div>
-              {r.reviewNote && <div className="text-xs text-amber-800">为什么要确认：{r.reviewNote}</div>}
+              {r.reviewNote && (
+                <div className={cx("text-xs", r.reviewNote.startsWith("AI 已读照片") ? "text-slate-500" : "text-amber-800")}>
+                  {r.reviewNote.startsWith("AI 已读照片") ? r.reviewNote : `要特别看：${r.reviewNote}`}
+                </div>
+              )}
               {src && (
                 <div className="text-xs text-slate-500">
                   原讯息（{src.senderName || src.sender}，{new Date(src.ts).toLocaleString()}）：
@@ -4218,8 +4222,29 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
                 </div>
               )}
             </div>
-            <div className="p-4">
-              <ExpiryRecordEditor value={d} onChange={(v) => setDrafts((x) => ({ ...x, [r.id]: v }))} machines={machines} products={products} />
+            <div className="flex flex-col gap-4 p-4 sm:flex-row">
+              {src?.hasPhoto && (
+                <a
+                  href={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0"
+                  title="点开看原图"
+                >
+                  <img
+                    src={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                    alt="driver 拍的照片"
+                    loading="lazy"
+                    className="h-48 w-48 rounded border border-slate-200 bg-slate-50 object-contain"
+                  />
+                </a>
+              )}
+              <div className="min-w-0 flex-1">
+                <ExpiryRecordEditor value={d} onChange={(v) => setDrafts((x) => ({ ...x, [r.id]: v }))} machines={machines} products={products} />
+                {src?.hasMedia && !src?.hasPhoto && (
+                  <p className="mt-2 text-xs text-slate-400">这张照片没有存（太大或已超过 60 天），请到 WhatsApp 群组看原图。</p>
+                )}
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 px-4 py-2">
               <Btn variant="danger" disabled={busy === r.id} onClick={() => save(r, "void")}>作废</Btn>
@@ -4634,7 +4659,9 @@ function ExpiryMessages({ messages, reload }) {
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-medium text-slate-700">{m.fromMe ? "（公司号码）" : m.senderName || m.sender}</span>
               <span>{new Date(m.ts).toLocaleString()}</span>
-              {m.hasMedia && <Pill>照片</Pill>}
+              {m.hasMedia && (m.hasPhoto ? (
+                <a href={`/api/ops/media/${encodeURIComponent(m.id)}`} target="_blank" rel="noreferrer" className="text-teal-700 underline">照片</a>
+              ) : <Pill>照片</Pill>)}
               <Pill>{{ command: "指令", ai: "AI 判读", ignored: "略过" }[m.kind]}</Pill>
               {m.kind !== "ignored" && <Pill tone={OPS_OUTCOME[m.outcome].tone}>{OPS_OUTCOME[m.outcome].label}</Pill>}
             </div>

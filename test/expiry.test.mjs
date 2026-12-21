@@ -346,14 +346,49 @@ const fakeReader = (rows, extra = {}) => {
   };
 };
 
-test("照片：模型有把握、机器产品都对上 = 直接记好", async () => {
+test("照片：就算模型有把握，也一律「待确认」，等 Ella 对照原图按确认", async () => {
   const { env, db } = setup();
   const ai = fakeReader([{ machine: "KLIA A", product: "SE", qty: 2, expiryDate: "2026-12-19", reason: "in_machine", sure: true, question: "" }]);
   const spy = spySend();
   const r = await ingestOpsMessage(db, gmsg({ media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env, { ...ai, ...spy });
-  assert.equal(r.outcome, "recorded");
-  assert.equal(db._row("SELECT status FROM expiry_records").status, "confirmed");
-  assert.match(spy.sent[0].body, /Direkod/);
+  assert.equal(r.outcome, "needs_review");
+  const rec = db._row("SELECT * FROM expiry_records");
+  assert.equal(rec.status, "needs_review");
+  assert.equal(rec.machine_id, "KLIAA", "机器产品都先帮 Ella 填好");
+  assert.equal(rec.product_code, "SE");
+  assert.match(rec.review_note, /AI 已读照片/);
+  // 报表在 Ella 按确认前不会算进去
+  assert.equal(buildReport([{ status: rec.status, machineId: "KLIAA", productCode: "SE", qty: 2, reason: "in_machine" }], PRODUCTS).total.qty, 0);
+  // driver 收到「收到了，等 Ella 看」，不会被追问
+  assert.match(spy.sent[0].body, /menunggu semakan Ella/);
+  assert.doesNotMatch(spy.sent[0].body, /Perlu semak/);
+});
+
+test("照片存起来，CRM 上看得到原图；只有登入的 API 拿得到", async () => {
+  const { env, db } = setup();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await ingestOpsMessage(db, gmsg({ id: "PHOTO1", media: { mimetype: "image/png", dataBase64: png } }), env, fakeReader([]));
+  const url = new URL("https://crm/api/ops/media/ops-PHOTO1");
+  const res = await handleApi(new Request(url), env, url, { email: "ella@rasa.my", role: "staff" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/png");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepEqual([...bytes.slice(1, 4)].map((c) => String.fromCharCode(c)).join(""), "PNG");
+
+  const list = await (await handleApi(new Request(new URL("https://crm/api/ops/messages")), env, new URL("https://crm/api/ops/messages"), { email: "e", role: "staff" })).json();
+  assert.equal(list.messages[0].hasPhoto, true);
+});
+
+test("太大的照片不存（纪录照样有）；超过 60 天的照片会被清掉", async () => {
+  const { env, db } = setup();
+  db._exec("INSERT INTO ops_media (msg_id, mimetype, data_base64, bytes, created_at) VALUES ('ops-old', 'image/png', 'AAAA', 3, '2020-01-01T00:00:00.000Z')");
+  const big = "A".repeat(2_000_000);
+  await ingestOpsMessage(db, gmsg({ id: "BIG", media: { mimetype: "image/jpeg", dataBase64: big } }), env, fakeReader([{ machine: "KLIA A", product: "SE", qty: 1, expiryDate: "", reason: "in_machine", sure: true, question: "" }]));
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM ops_media WHERE msg_id = 'ops-BIG'").n, 0);
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM expiry_records").n, 1);
+  await ingestOpsMessage(db, gmsg({ id: "SMALL", media: { mimetype: "image/jpeg", dataBase64: "AAAA" } }), env, fakeReader([]));
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM ops_media WHERE msg_id = 'ops-old'").n, 0, "旧照片清掉");
+  assert.equal(db._row("SELECT COUNT(*) AS n FROM ops_media WHERE msg_id = 'ops-SMALL'").n, 1);
 });
 
 test("照片：模型拿不准就是待确认，并把它的问题转给 driver", async () => {
@@ -463,9 +498,9 @@ test("两个人同时确认同一笔：后一个拿到 409", async () => {
   await ingestOpsMessage(db, gmsg({ text: "EXP KLIA SE 2" }), env);
   const { body } = await api(env, STAFF, "GET", "/api/expiry");
   const rec = body.records[0];
-  await api(env, STAFF, "PATCH", `/api/expiry/${rec.id}`, { machineId: "KLIAA", status: "confirmed", expectedUpdatedAt: rec.updatedAt });
-  // 等 1ms 以上，updated_at 才会不同
+  // updated_at 精度是毫秒：第一个人的修改要落在建立之后的另一毫秒，版本才会不同
   await new Promise((r) => setTimeout(r, 5));
+  await api(env, STAFF, "PATCH", `/api/expiry/${rec.id}`, { machineId: "KLIAA", status: "confirmed", expectedUpdatedAt: rec.updatedAt });
   const second = await api(env, ADMIN, "PATCH", `/api/expiry/${rec.id}`, { machineId: "KLIAB", expectedUpdatedAt: rec.updatedAt });
   assert.equal(second.status, 409);
 });
