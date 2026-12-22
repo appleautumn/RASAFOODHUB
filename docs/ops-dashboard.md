@@ -10,6 +10,8 @@
 
 **谁看得到什么**：销售、5 key points、汇入 = 只有 admin；其余 staff 都可以看、可以记。
 
+**RTE 成本**只有一个来源：Expiry 页的「产品成本」（材料 + 包装）。改了那边，每日营运的金额（包括以前的日子）跟着重算。
+
 ## 上线（顺序不能反：合并到 `main` 会自动部署）
 
 1. **先更新资料库**：`npm run db:migrate`，或在 Cloudflare → D1 → `rasa-crm` → Console 贴上 0006 与 0007 的 SQL。

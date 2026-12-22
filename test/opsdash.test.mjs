@@ -145,6 +145,14 @@ test("过期指令（ROSAK…）只记成过期，不会又变成一笔机器问
   assert.equal((await call(STAFF, "GET", "/data")).body.data.waexp.length, 0);
 });
 
+test("RTE 成本跟 Expiry 页同一个来源", async () => {
+  const { db, call } = setup();
+  const cost = async () => Object.fromEntries((await call(STAFF, "GET", "/data")).body.data.costs.map((c) => [c.code, c.cost]));
+  assert.deepEqual(await cost(), { SE: 1.88, SC: 2.74, NGK: 1.25, TYB: 2.19 });
+  db._exec("UPDATE ops_products SET unit_cost = 2.5 WHERE code = 'MT'");
+  assert.equal((await cost()).TYB, 2.5);
+});
+
 test("待确认那一步坏掉，不影响过期纪录照记", async () => {
   const { db, env } = setup();
   db._exec(`INSERT INTO machines (id, machine_id, location_name, created_at, updated_at) VALUES ('m1','RFH9','KLIA A','x','x')`);

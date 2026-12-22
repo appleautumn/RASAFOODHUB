@@ -118,6 +118,10 @@ export async function loadDashboard(db, isAdmin) {
     item: ITEM_CODE[r.product_code] || r.product_code, qty: Number(r.qty),
   }));
 
+  // RTE 的单位成本只有一个来源：Expiry 页的「产品成本」。那边改了，这里的金额跟着变。
+  const { results: cost = [] } = await db.prepare("SELECT code, unit_cost FROM ops_products").all();
+  data.costs = cost.map((r) => ({ code: ITEM_CODE[r.code] || r.code, cost: Number(r.unit_cost) }));
+
   const { results: iss = [] } = await db
     .prepare(
       `SELECT no, found_date, machine_id, machine_text, issue_type, slot, product_text, detail, status, created_at

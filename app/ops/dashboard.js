@@ -15,18 +15,18 @@ const {dash,claude,on,start,stop}=createRuntime(root,{onStatus});
 const S={g:'D',k:null,a:'raise'};
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const f2=x=>(+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-dash.calc('items',{inputs:['expitems','expired'],title:'Items to monitor',description:'Short code, full name and unit cost. Cost is the SQL cost in the expired records, or the cost entered for added items',fn:(expitems,expired)=>{
- const c={};for(const r of expired)c[r.product]=+r.unit_cost;
+dash.calc('items',{inputs:['expitems','expired','costs'],title:'Items to monitor',description:'Short code, full name and unit cost. Cost is the SQL cost in the expired records, or the cost entered for added items',fn:(expitems,expired,costs)=>{
+ const c={},K={};for(const r of costs)K[r.code]=r.cost;for(const r of expired)c[r.product]=+r.unit_cost;
  const base=[['TYB','Tomyam Bihun'],['NGK','Nasi Goreng Kampung'],['SC','Chicken Slice Egg Mayo'],['SE','Egg Mayo Sandwich'],['B','Ikan Bilis Bun'],['T','Tuna Spicy Bun'],['CR','Cream Roll'],['SV','Savory Bun'],['CC','Cupcake'],['P(D)','Pizza Cheese Stick'],['B(D)','Ikan Bilis Bun 55g'],['CR(D)','Chocolate Roll'],['RCC(D)','Roti Cip Coklat']];
- return [...base.map(([code,name],i)=>({code,name,cost:c[name]||0,main:i<4})),...expitems.map(r=>({code:r.code,name:r.name,cost:+r.cost||0,main:true}))]}});
+ return [...base.map(([code,name],i)=>({code,name,cost:K[code]??c[name]??0,main:i<4})),...expitems.map(r=>({code:r.code,name:r.name,cost:+r.cost||0,main:true}))]}});
 // 按机器的过期数量 = 人工填的 + WhatsApp 群组来、在 Expiry 页确认过的。
 // 同一天、同一台、同一种两边都有的，只算 WhatsApp 那份，不会重复加。
 dash.calc('wa_rows',{inputs:['waexp','fleet'],fn:(waexp,fleet)=>{const P={};for(const f of fleet)P[f.mid]=f.place;return waexp.map(r=>({date:r.date,place:P[r.mid]||r.place||'Unknown',code:r.item,qty:+r.qty||0}))}});
 dash.calc('exp_rows',{inputs:['expm','wa_rows'],fn:(expm,wa_rows)=>{const k=r=>[r.date,r.place,r.code].join('|'),W=new Set(wa_rows.map(k));
  return [...wa_rows,...expm.flatMap(d=>(typeof d.rows==='string'?JSON.parse(d.rows||'[]'):d.rows||[]).map(r=>({date:d.id,place:r.place,code:r.item,qty:+r.qty||0}))).filter(r=>!W.has(k(r)))]}});
 dash.calc('exp_all',{inputs:['expired','exp_rows','items'],title:'All expired',description:'Uses the Drive total where a day has one, otherwise the quantities recorded by machine',fn:(expired,exp_rows,items)=>{
- const has=new Set(expired.map(r=>r.date)),I={};for(const i of items)I[i.code]=i;
- return [...expired.map(r=>({date:r.date,product:r.product,qty:+r.qty,value:+r.value})),...exp_rows.filter(r=>!has.has(r.date)&&I[r.code]).map(r=>({date:r.date,product:I[r.code].name,qty:r.qty,value:r.qty*I[r.code].cost}))]}});
+ const has=new Set(expired.map(r=>r.date)),I={},N={};for(const i of items){I[i.code]=i;N[i.name]=i}
+ return [...expired.map(r=>({date:r.date,product:r.product,qty:+r.qty,value:N[r.product]?r.qty*N[r.product].cost:+r.value})),...exp_rows.filter(r=>!has.has(r.date)&&I[r.code]).map(r=>({date:r.date,product:I[r.code].name,qty:r.qty,value:r.qty*I[r.code].cost}))]}});
 dash.calc('exp_matrix',{inputs:['exp_rows','exp_all','items'],title:'Expired by machine and item',description:'Pieces per period, machine and item, plus the total and the quantity not assigned to a machine',fn:(exp_rows,exp_all,items)=>{
  const N={},C={};for(const i of items){N[i.name]=i.code;C[i.code]=i.cost}
  const per=(d,g)=>{if(g==='M')return d.slice(0,7);if(g==='Y')return d.slice(0,4);if(g==='W'){const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10)}return d};

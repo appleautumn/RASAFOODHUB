@@ -16,7 +16,7 @@
 <div class="sc"><table class="mx" data-draw="mx" data-source="exp_matrix" data-row-key="key"></table></div>
 <p class="mu" style="margin-top:8px">Expired records confirmed on the Expiry page are counted here by machine. Drive only has daily totals, so “Not assigned” is the quantity with no machine recorded.</p>
 <h3 class="sub">By product</h3><div class="sc"><table data-source="by_product" data-row-key="key"><thead><tr><th data-field="product">Product</th><th class="n" data-field="qty">Qty</th><th class="n" data-field="value">RM</th></tr></thead><tbody data-draw="prod"></tbody></table></div>
-<p class="mu" style="margin-top:12px">Missing days have no record in Drive; that does not mean nothing expired. Yearly covers August 2026 onwards only. Unit cost is from the SQL cost list (ingredients and packaging, no labour).</p></section>
+<p class="mu" style="margin-top:12px">Missing days have no record in Drive; that does not mean nothing expired. Yearly covers August 2026 onwards only. Ready-to-eat unit costs come from “产品成本” on the Expiry page (ingredients and packaging, no labour). Buns use the SQL cost list.</p></section>
 <section class="card" id="expired-entry"><h2>Record expired items by machine</h2>
 <div class="ctl"><label>Date<input type="date" id="x-date" min="2026-01-01" max="2035-12-31"></label><label>Add machine<select class="dash-select" data-draw="xadd" data-source="fleet"></select></label></div>
 <div class="sc"><table class="mx" data-draw="xgrid"></table></div>
