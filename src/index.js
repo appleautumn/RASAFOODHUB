@@ -26,7 +26,7 @@ function deniedPage(title, message) {
   code{background:#f1f5f9;padding:2px 5px;border-radius:4px;font-size:13px}
 </style>
 <div class="card"><h1>${title}</h1><p>${message}</p>
-<p>想看细节可以打开 <code>/api/authcheck</code>。</p></div>`;
+<p>For details, open <code>/api/authcheck</code>.</p></div>`;
   return new Response(html, {
     status: 403,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
@@ -91,7 +91,7 @@ function observeIdentity(reason, detail) {
     observeMode: true,
     wouldHaveFailed: { reason, detail },
     claims: null,
-    user: { email: "", name: "观察模式", role: "staff", knownUser: false },
+    user: { email: "", name: "Observe mode", role: "staff", knownUser: false },
   };
 }
 
@@ -152,7 +152,7 @@ async function handleAuthcheck(request, env) {
     enforce: enforcing(env),
     enforceWarning: enforcing(env)
       ? null
-      : "⚠️ 观察模式：通过 Access 但 worker 验不过的请求会被放行。确认下面 ok 是 true 之后，把 ACCESS_ENFORCE 改回 true 再部署。",
+      : "⚠️ Observe mode: requests that pass Access but fail the Worker check are let through. Once ok below is true, set ACCESS_ENFORCE back to true and deploy.",
     // 本机开发身分：两个都要成立才会生效
     devIdentityCompiledIn: Boolean(__ALLOW_DEV_IDENTITY__),
     devIdentityConfigured: Boolean(String(env.DEV_BYPASS_EMAIL || "").trim()),
@@ -171,7 +171,7 @@ async function handleAuthcheck(request, env) {
     return json({
       ok: resolved.ok,
       devBypass: true,
-      warning: "目前走的是本机开发身分（DEV_BYPASS_EMAIL），没有验证任何 JWT。线上不会生效。",
+      warning: "Using the local development identity (DEV_BYPASS_EMAIL). No JWT was checked. This never applies in production.",
       user: resolved.ok ? resolved.user : null,
       config,
       headers,
@@ -188,7 +188,7 @@ async function handleAuthcheck(request, env) {
       ok: false,
       reason: verification.reason,
       detail: verification.detail,
-      hint: HINTS[verification.reason] || "看 detail 的说明。",
+      hint: HINTS[verification.reason] || "See detail.",
       config,
       headers,
     });
@@ -217,9 +217,9 @@ async function handleAuthcheck(request, env) {
 }
 
 const RESOLVE_DETAIL = {
-  user_inactive: (email) => `${email} 在 users 表里，但已停用（is_active = 0）`,
-  user_not_in_table: (email) => `${email} 通过了 Access，但不在 users 表里`,
-  db_not_bound: () => "worker 没有绑定 D1，查不了 users 表",
+  user_inactive: (email) => `${email} is in the users table but disabled (is_active = 0)`,
+  user_not_in_table: (email) => `${email} passed Access but is not in the users table`,
+  db_not_bound: () => "the Worker has no D1 binding, so the users table cannot be checked",
 };
 
 const describeResolveFailure = (reason, email) =>
@@ -227,18 +227,18 @@ const describeResolveFailure = (reason, email) =>
 
 const HINTS = {
   no_token:
-    "这个请求没经过 Cloudflare Access。检查 Access Application 的 hostname 有没有跟这个网址完全一致（含 workers.dev 的完整主机名），以及 path 有没有涵盖这条路径。",
-  config_missing_team_domain: "wrangler.toml 的 [vars] 里补上 ACCESS_TEAM_DOMAIN（还留着 your-team… 那种占位文字也算没设定）。",
-  config_missing_aud: "wrangler.toml 的 [vars] 里补上 ACCESS_AUD（Application 的 Application Audience Tag）。",
-  aud_mismatch: "ACCESS_AUD 跟这个 Application 的 AUD 对不上，回 Zero Trust 后台复制一次。",
-  iss_mismatch: "ACCESS_TEAM_DOMAIN 填错了，应该是 Zero Trust > Settings > Custom Pages 里看到的 team domain。",
-  expired: "登入过期了，重新整理页面会自动跳回 Access 登入。",
-  unknown_kid: "Cloudflare 轮换了签章金钥；重试一次即可，持续发生就检查 team domain。",
-  bad_signature: "签章不对，这个 token 不是这个 team 发的。",
-  unsupported_alg: "token 的演算法不是 RS256，直接挡掉。",
-  db_not_bound: "wrangler.toml 里没有绑 D1（binding = \"DB\"）。",
-  user_inactive: "这个 email 在 users 表里，但 is_active = 0，已停用。要恢复就把它设回 1。",
-  user_not_in_table: "这个 email 通过了 Access，但不在 users 表里。到 users 表新增一行，或把 REQUIRE_USER_ROW 关掉。",
+    "This request did not go through Cloudflare Access. Check that the Access Application hostname matches this address exactly (including the full workers.dev hostname) and that its path covers this one.",
+  config_missing_team_domain: "Set ACCESS_TEAM_DOMAIN under [vars] in wrangler.toml (a your-team… placeholder counts as not set).",
+  config_missing_aud: "Set ACCESS_AUD under [vars] in wrangler.toml (the Application Audience Tag).",
+  aud_mismatch: "ACCESS_AUD does not match this Application's AUD. Copy it again from the Zero Trust dashboard.",
+  iss_mismatch: "ACCESS_TEAM_DOMAIN is wrong. It should be the team domain shown in Zero Trust > Settings > Custom Pages.",
+  expired: "Your login has expired. Refresh the page to log in again.",
+  unknown_kid: "Cloudflare rotated its signing keys. Try again. If it keeps happening, check the team domain.",
+  bad_signature: "Wrong signature: this token was not issued by this team.",
+  unsupported_alg: "The token algorithm is not RS256, so it was rejected.",
+  db_not_bound: "D1 is not bound in wrangler.toml (binding = \"DB\").",
+  user_inactive: "This email is in the users table but disabled (is_active = 0). Set it back to 1 to restore access.",
+  user_not_in_table: "This email passed Access but is not in the users table. Add a row there, or turn REQUIRE_USER_ROW off.",
 };
 
 /* ------------------------------ 路由 ------------------------------ */
@@ -246,7 +246,7 @@ const HINTS = {
 async function serveApp(request, env) {
   if (env.ASSETS) return env.ASSETS.fetch(request);
   // 还没接上前端静态档时的占位回应
-  return new Response("Worker 已就绪，但还没绑定静态资源（wrangler.toml 的 [assets]）。", {
+  return new Response("The Worker is ready, but no static assets are bound ([assets] in wrangler.toml).", {
     status: 200,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });
@@ -283,8 +283,8 @@ export default {
         return json({ ok: false, error: "unauthorized", reason: auth.reason, detail: auth.detail }, 401);
       }
       return deniedPage(
-        "未通过 Cloudflare Access 验证",
-        "这个页面要先经由 Cloudflare Access 登入才能开启。"
+        "Cloudflare Access check failed",
+        "Log in through Cloudflare Access to open this page."
       );
     }
 
@@ -298,7 +298,7 @@ export default {
     // 之后要放只有 admin 能读的资料，挂在这个前缀底下就自动受保护
     if (url.pathname.startsWith("/api/admin/")) {
       if (user.role !== "admin") {
-        return json({ ok: false, error: "forbidden", detail: "需要 admin 角色" }, 403);
+        return json({ ok: false, error: "forbidden", detail: "Admin role required" }, 403);
       }
     }
 
@@ -306,7 +306,7 @@ export default {
     // 前端不显示这一页只是体贴，真正的把关在这里 —— staff 直接打 API 一样挡。
     if (WA_ADMIN_ROUTES.has(url.pathname)) {
       if (user.role !== "admin") {
-        return json({ ok: false, error: "forbidden", detail: "需要 admin 角色" }, 403);
+        return json({ ok: false, error: "forbidden", detail: "Admin role required" }, 403);
       }
       return handleWhatsAppAdmin(request, env, url);
     }

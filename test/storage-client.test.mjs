@@ -326,7 +326,7 @@ test("冲突讯息讲的是顾客名字与该怎么办，不是 id", async () =>
     (err) => {
       // 员工看得懂的：谁被改了、该怎么办
       assert.match(err.message, /Nurul Aisyah/, "讯息里要有顾客的名字");
-      assert.match(err.message, /重新载入/, "讯息要告诉他该怎么办");
+      assert.match(err.message, /Reload/, "讯息要告诉他该怎么办");
       assert.doesNotMatch(err.message, /\bc1\b/, "讯息里不该出现内部 id");
       // 给程式用的：id
       assert.deepEqual(err.conflicts, ["c1"]);
@@ -375,8 +375,8 @@ test("设定冲突的讯息也讲人话，不是「automation」", async () => {
     () => tab2.storage.set(KEY_APPS, JSON.stringify({ automation: { masterEnabled: false, x: 1 } })),
     (err) => {
       assert.equal(err.code, "conflict");
-      assert.match(err.message, /自动化设定/);
-      assert.match(err.message, /重新载入/);
+      assert.match(err.message, /Automation settings/);
+      assert.match(err.message, /Reload/);
       return true;
     }
   );

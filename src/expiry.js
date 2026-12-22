@@ -200,7 +200,7 @@ export function parseCommandLine(line, products = []) {
 
   const machineText = rest.join(" ").trim();
   if (!items.length || !machineText) {
-    return { ok: false, action, line: String(line).trim(), error: "看不懂这行" };
+    return { ok: false, action, line: String(line).trim(), error: "Line not understood" };
   }
   return { ok: true, action, machineText, items, expiryToken, line: String(line).trim() };
 }
@@ -545,7 +545,7 @@ async function applyCommands(db, parsed, { day, msgId, who, machines, products }
   for (const cmd of parsed) {
     if (!cmd.ok) {
       replies.push(`Tak faham: "${cmd.line}". Format: ${cmd.action === "drop" ? "DROP" : "EXP/KUTIP/ROSAK"} <mesin> <produk> <qty>`);
-      notes.push(`看不懂：${cmd.line}`);
+      notes.push(`Not understood: ${cmd.line}`);
       continue;
     }
     const hit = matchOpsMachine(cmd.machineText, machines);
@@ -553,8 +553,8 @@ async function applyCommands(db, parsed, { day, msgId, who, machines, products }
     const machineNote = machine
       ? ""
       : hit.candidates.length
-        ? `机器「${cmd.machineText}」可能是：${hit.candidates.map((c) => c.locationName).join(" / ")}`
-        : `机器「${cmd.machineText}」不在机器清单里`;
+        ? `Machine “${cmd.machineText}” could be: ${hit.candidates.map((c) => c.locationName).join(" / ")}`
+        : `Machine “${cmd.machineText}” is not in the machine list`;
 
     if (cmd.action === "zero") {
       for (const it of cmd.items) {
@@ -613,7 +613,7 @@ async function applyCommands(db, parsed, { day, msgId, who, machines, products }
     replies,
     recorded,
     review,
-    detail: notes.join("；"),
+    detail: notes.join("; "),
   };
 }
 
@@ -664,7 +664,7 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
       replies: media ? ["Gambar tak dapat dibaca oleh sistem. Ella akan semak manual."] : [],
       recorded: 0,
       review: 0,
-      detail: `模型没读成（${scan.error}${scan.detail ? "：" + scan.detail : ""}），这则要人自己看`,
+      detail: `AI could not read this (${scan.error}${scan.detail ? ": " + scan.detail : ""}). Please check it yourself`,
     };
   }
   // 机器整体照片看到的问题：一个问题一列，马上在群组问「是不是没货」
@@ -688,7 +688,7 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
       replies: issueReplies,
       recorded: issueCount,
       review: 0,
-      detail: [scan.reason, issueCount ? `机器检查：${issueCount} 个问题` : ""].filter(Boolean).join("；"),
+      detail: [scan.reason, issueCount ? `Machine check: ${issueCount} issues` : ""].filter(Boolean).join("; "),
     };
   }
 
@@ -700,11 +700,11 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
     const hit = matchOpsMachine(row.machine, machines);
     const product = matchProduct(row.product, products);
     const why = [];
-    if (!hit.machine) why.push(row.machine ? `机器「${row.machine}」对不上清单` : "看不出是哪台机器");
-    if (!product) why.push(row.product ? `产品「${row.product}」对不上清单` : "看不出是什么产品");
-    if (!(row.qty > 0)) why.push("数量读不出来");
-    if (!REASONS.includes(row.reason)) why.push("看不出是机内过期、取货口回收还是破损");
-    if (!row.sure) why.push(row.question ? `模型拿不准：${row.question}` : "模型拿不准");
+    if (!hit.machine) why.push(row.machine ? `Machine “${row.machine}” is not in the list` : "Machine unclear");
+    if (!product) why.push(row.product ? `Product “${row.product}” is not in the list` : "Product unclear");
+    if (!(row.qty > 0)) why.push("Quantity unreadable");
+    if (!REASONS.includes(row.reason)) why.push("Unclear if expired in machine, collected from tray or damaged");
+    if (!row.sure) why.push(row.question ? `AI is not sure: ${row.question}` : "AI is not sure");
 
     // 照片读出来的一律先「待确认」—— Ella 对照原图按确认才算数。
     // why 是空的 = 模型有把握、清单也对得上，Ella 通常看一眼就能按；有内容就是要特别看的地方。
@@ -720,7 +720,7 @@ async function applyAiReport(db, env, deps, { text, media, day, msgId, sender, i
       expiryDate: row.expiryDate,
       reason: REASONS.includes(row.reason) ? row.reason : "in_machine",
       status,
-      reviewNote: why.length ? why.join("；") : "AI 已读照片，请对照原图确认",
+      reviewNote: why.length ? why.join("; ") : "AI read the photo. Check it against the original",
     }, OPS_ACTOR);
 
     const label = `${hit.machine?.locationName || row.machine || "?"} ${product?.code || row.product || "?"} ${row.qty || "?"}${row.expiryDate ? ` (exp ${row.expiryDate.slice(8)}/${row.expiryDate.slice(5, 7)})` : ""}`;
@@ -790,7 +790,7 @@ ${text ? `> ${text}` : "（没有文字，只有照片）"}
 - type："empty_slot"（货道整个空了）、"low_stock"（只剩一两个）、"jammed"（卡货、掉一半、歪掉）、"display"（萤幕黑、灯不亮、付款机异常）、"other"
 - slot：货道号码，照片上看得到就照写（例如 "24"）；看不到就写位置（例如 "baris 3 kiri 2"）
 - product：这一格原本放什么（看价签、旁边的货）；看不出来填 ""
-- detail：一句简短说明
+- detail：一句简短英文说明
 只列**确定**看得到的问题；看不清楚的那一区不要猜有问题。机器照片里没问题就给空阵列。
 
 规则：
@@ -808,7 +808,7 @@ export async function readReport(env, { text, media, context, machines, products
   const content = [];
   const type = String(media?.mimetype || "").toLowerCase().split(";")[0].trim();
   if (media?.dataBase64) {
-    if (!IMAGE_TYPES.has(type)) return { ok: false, error: "unsupported_media", detail: type || "(没有 mimetype)" };
+    if (!IMAGE_TYPES.has(type)) return { ok: false, error: "unsupported_media", detail: type || "(no mimetype)" };
     content.push({ type: "image", source: { type: "base64", media_type: type, data: String(media.dataBase64) } });
   }
   content.push({ type: "text", text: buildPrompt({ text, context, machines, products, today }) });
@@ -981,7 +981,7 @@ export async function handleExpiryApi(request, env, url, user) {
     if (method === "GET") return json({ ok: true, products: await listProducts(db) });
     if (method === "PUT") {
       // 成本会直接影响报表上的金额，只有 admin 能改
-      if (user?.role !== "admin") return json({ ok: false, error: "forbidden", detail: "需要 admin 角色" }, 403);
+      if (user?.role !== "admin") return json({ ok: false, error: "forbidden", detail: "Admin role required" }, 403);
       const parsed = await readBody(request);
       if (!parsed.ok) return json({ ok: false, error: "bad_json" }, 400);
       const list = Array.isArray(parsed.body?.products) ? parsed.body.products : [];
@@ -1048,7 +1048,7 @@ export async function handleExpiryApi(request, env, url, user) {
     const id = seg[3] ? decodeURIComponent(seg[3]) : "";
     if (!ID_RE.test(id)) return json({ ok: false, error: "not_found" }, 404);
     const row = await db.prepare("SELECT mimetype, data_base64 FROM ops_media WHERE msg_id = ?").bind(id).first();
-    if (!row) return json({ ok: false, error: "not_found", detail: "照片没存（太大、或超过 60 天已删除）" }, 404);
+    if (!row) return json({ ok: false, error: "not_found", detail: "Photo not kept (too large, or deleted after 60 days)" }, 404);
     const bin = Uint8Array.from(atob(row.data_base64), (c) => c.charCodeAt(0));
     return new Response(bin, {
       headers: {
@@ -1124,7 +1124,7 @@ export async function handleExpiryApi(request, env, url, user) {
       }
       const next = { ...current, ...c.value };
       if (next.status === "confirmed" && (!next.machine_id || !next.product_code || !(next.qty > 0))) {
-        return json({ ok: false, error: "incomplete", detail: "要先选好机器、产品，数量大于 0，才能确认" }, 400);
+        return json({ ok: false, error: "incomplete", detail: "Choose the machine and product, with a quantity above 0, before confirming" }, 400);
       }
       const cols = Object.keys(c.value);
       if (!cols.length) return json({ ok: true, record: rowToRecord(current) });

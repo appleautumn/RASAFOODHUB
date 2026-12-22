@@ -356,7 +356,7 @@ test("照片：就算模型有把握，也一律「待确认」，等 Ella 对�
   assert.equal(rec.status, "needs_review");
   assert.equal(rec.machine_id, "KLIAA", "机器产品都先帮 Ella 填好");
   assert.equal(rec.product_code, "SE");
-  assert.match(rec.review_note, /AI 已读照片/);
+  assert.match(rec.review_note, /AI read the photo/);
   // 报表在 Ella 按确认前不会算进去
   assert.equal(buildReport([{ status: rec.status, machineId: "KLIAA", productCode: "SE", qty: 2, reason: "in_machine" }], PRODUCTS).total.qty, 0);
   // driver 收到「收到了，等 Ella 看」，不会被追问

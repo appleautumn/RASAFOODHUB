@@ -37,7 +37,7 @@ const PROMPT = `这是一张付款收据（自动贩卖机交易）。读出下�
 - 读不到的那一项就填空字串 ""。**绝对不要猜、不要推测、不要用今天的日期补上。**
   这些值会拿去跟付款闸道对帐，猜出来的值比空的更糟。
 - 整张看不清楚（糊掉、太暗、被裁掉、根本不是收据）就把 readable 设成 false，
-  并在 reason 用一句中文说明原因。
+  并在 reason 用一句英文说明原因。
 - 只输出 JSON，不要任何其他文字。
 
 JSON 格式：
@@ -55,7 +55,7 @@ export async function readReceipt(env, { mimetype, dataBase64, fetchImpl = fetch
 
   const type = String(mimetype || "").toLowerCase().split(";")[0].trim();
   const block = contentBlock(type, dataBase64);
-  if (!block) return { ok: false, status: 415, error: "unsupported_media", detail: type || "(没有 mimetype)" };
+  if (!block) return { ok: false, status: 415, error: "unsupported_media", detail: type || "(no mimetype)" };
 
   let res;
   try {
@@ -137,7 +137,7 @@ function normalize(parsed) {
   const readable = parsed.readable !== false;
   const reason = String(parsed.reason || "").slice(0, 200);
 
-  if (!readable) return { readable: false, reason: reason || "收据看不清楚", fields: {} };
+  if (!readable) return { readable: false, reason: reason || "receipt is unclear", fields: {} };
 
   const fields = {};
 

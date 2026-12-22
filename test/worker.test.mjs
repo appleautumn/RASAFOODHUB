@@ -225,7 +225,7 @@ test("观察模式：设定填错（AUD 对不上）但有经过 Access -> 放�
   const res = await worker.fetch(await authed("/api/me", ADMIN), env);
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.user.name, "观察模式");
+  assert.equal(body.user.name, "Observe mode");
 });
 
 test("观察模式：完全没经过 Access 的请求，一样挡", async () => {
@@ -262,7 +262,7 @@ test("观察模式：authcheck 会大声讲开关开着，并说明本来会失�
   env.ACCESS_AUD = WRONG_AUD;
   const body = await (await worker.fetch(await authed("/api/authcheck", ADMIN), env)).json();
   assert.equal(body.config.enforce, false);
-  assert.match(body.config.enforceWarning, /观察模式/);
+  assert.match(body.config.enforceWarning, /Observe mode/);
   assert.equal(body.reason, "aud_mismatch");
 });
 

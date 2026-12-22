@@ -117,7 +117,7 @@ async function fetchJwks(certsUrl, fetchImpl) {
       /* 单一把钥匙坏掉不该拖垮其它把 */
     }
   }
-  if (keys.size === 0) throw new Error("JWKS 里没有可用的 RSA 公钥");
+  if (keys.size === 0) throw new Error("No usable RSA public key in the JWKS");
   return keys;
 }
 
@@ -172,12 +172,12 @@ export async function verifyAccessJwt(token, options) {
   const fetchImpl = options.fetchImpl || fetch;
   const nowSeconds = Math.floor((options.now ?? Date.now()) / 1000);
 
-  if (!teamDomain) return fail("config_missing_team_domain", "ACCESS_TEAM_DOMAIN 没设定");
-  if (audList.length === 0) return fail("config_missing_aud", "ACCESS_AUD 没设定");
-  if (!token) return fail("no_token", "请求上没有 Cf-Access-Jwt-Assertion");
+  if (!teamDomain) return fail("config_missing_team_domain", "ACCESS_TEAM_DOMAIN is not set");
+  if (audList.length === 0) return fail("config_missing_aud", "ACCESS_AUD is not set");
+  if (!token) return fail("no_token", "The request has no Cf-Access-Jwt-Assertion");
 
   const parts = token.split(".");
-  if (parts.length !== 3) return fail("malformed_token", "JWT 不是 header.payload.signature 三段");
+  if (parts.length !== 3) return fail("malformed_token", "The JWT is not in header.payload.signature form");
 
   let header;
   let claims;
@@ -185,21 +185,21 @@ export async function verifyAccessJwt(token, options) {
     header = base64urlToJSON(parts[0]);
     claims = base64urlToJSON(parts[1]);
   } catch {
-    return fail("malformed_token", "header 或 payload 不是合法的 base64url JSON");
+    return fail("malformed_token", "The header or payload is not valid base64url JSON");
   }
 
   // 只认 RS256。alg:none 与 HS256 都是拿公钥当共享密钥的经典伪造路数。
-  if (header.alg !== "RS256") return fail("unsupported_alg", `alg=${header.alg ?? "(无)"}，只接受 RS256`);
-  if (!header.kid) return fail("malformed_token", "header 少了 kid");
+  if (header.alg !== "RS256") return fail("unsupported_alg", `alg=${header.alg ?? "(none)"}, only RS256 is accepted`);
+  if (!header.kid) return fail("malformed_token", "The header has no kid");
 
   const certsUrl = certsUrlFor(teamDomain);
   let key;
   try {
     key = await getVerificationKey(certsUrl, header.kid, fetchImpl);
   } catch (err) {
-    return fail("jwks_unavailable", `抓不到公钥：${err.message}`);
+    return fail("jwks_unavailable", `Could not fetch the public keys: ${err.message}`);
   }
-  if (!key) return fail("unknown_kid", `公钥清单里没有 kid=${header.kid}`);
+  if (!key) return fail("unknown_kid", `kid=${header.kid} is not in the public key list`);
 
   const signature = base64urlToBytes(parts[2]);
   const signedData = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
@@ -209,29 +209,29 @@ export async function verifyAccessJwt(token, options) {
   } catch {
     signatureValid = false;
   }
-  if (!signatureValid) return fail("bad_signature", "签章验证不通过");
+  if (!signatureValid) return fail("bad_signature", "Signature check failed");
 
   // ↓ 以下的 claims 已经被签章保护，可以信了
   const expectedIssuer = issuerFor(teamDomain);
   if (claims.iss !== expectedIssuer) {
-    return fail("iss_mismatch", `iss=${claims.iss ?? "(无)"}，预期 ${expectedIssuer}`);
+    return fail("iss_mismatch", `iss=${claims.iss ?? "(none)"}, expected ${expectedIssuer}`);
   }
 
   const tokenAud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
   if (!tokenAud.some((a) => audList.includes(a))) {
-    return fail("aud_mismatch", "token 的 aud 不在允许清单里（Application AUD 填错了？）");
+    return fail("aud_mismatch", "The token's aud is not allowed (wrong Application AUD?)");
   }
 
-  if (typeof claims.exp !== "number") return fail("malformed_token", "payload 少了 exp");
+  if (typeof claims.exp !== "number") return fail("malformed_token", "The payload has no exp");
   if (claims.exp + CLOCK_SKEW_SECONDS < nowSeconds) {
-    return fail("expired", `已过期于 ${new Date(claims.exp * 1000).toISOString()}`);
+    return fail("expired", `Expired at ${new Date(claims.exp * 1000).toISOString()}`);
   }
   if (typeof claims.nbf === "number" && claims.nbf - CLOCK_SKEW_SECONDS > nowSeconds) {
-    return fail("not_yet_valid", "token 的生效时间还没到");
+    return fail("not_yet_valid", "The token is not valid yet");
   }
 
   const email = String(claims.email || "").trim().toLowerCase();
-  if (!email) return fail("no_email", "token 里没有 email（Access application 的身分设定有问题）");
+  if (!email) return fail("no_email", "The token has no email (check the Access application's identity settings)");
 
   return { ok: true, claims, email };
 }

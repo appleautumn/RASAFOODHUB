@@ -201,13 +201,13 @@ export function parseMachineList(text) {
 
     const parts = clean.split(/\s*[,;\t|]\s*/).map((p) => p.trim()).filter(Boolean);
     if (parts.length < 2) {
-      errors.push({ line: i + 1, text: clean, reason: "这一行只有一栏，需要「点位」跟「机号」两栏" });
+      errors.push({ line: i + 1, text: clean, reason: "only one column; location and machine ID are both needed" });
       continue;
     }
 
     const idIndex = parts.findIndex((p) => LOOKS_LIKE_ID.test(p) && HAS_DIGIT.test(p) && !/\s/.test(p));
     if (idIndex === -1) {
-      errors.push({ line: i + 1, text: clean, reason: "认不出哪一栏是机号（机号要有数字）" });
+      errors.push({ line: i + 1, text: clean, reason: "cannot tell which column is the machine ID (it must contain digits)" });
       continue;
     }
 
@@ -215,7 +215,7 @@ export function parseMachineList(text) {
     const rest = parts.filter((_, n) => n !== idIndex);
     const locationName = rest[0] || "";
     if (!locationName) {
-      errors.push({ line: i + 1, text: clean, reason: "找不到点位名称" });
+      errors.push({ line: i + 1, text: clean, reason: "location name not found" });
       continue;
     }
 
