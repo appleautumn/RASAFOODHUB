@@ -25,6 +25,7 @@
 
 import { nowIso } from "./sql.js";
 import { matchMachine, listMachines, normalize } from "./machines.js";
+import { queueGroupReports } from "./opsdash.js";
 import {
   parseIssueCommand,
   applyIssueCommands,
@@ -475,6 +476,13 @@ export async function ingestOpsMessage(db, raw, env, deps = {}) {
   } else {
     result = { kind: "ignored", outcome: "none", replies: [], recorded: 0, review: 0 };
   }
+
+  // 「KLIA A tak sejuk」「SC B siap」→ 每日营运页的待确认。过期指令与 #号码 回覆已经处理掉，不重复。
+  // 这一步出错不能拖累上面已经记好的过期纪录，所以自己接住。
+  const reportLines = lines.filter((l) => !parseCommandLine(l, products)?.ok && !/#\d+/.test(l));
+  await queueGroupReports(db, { platformMsgId, lines: reportLines, day, iso, sender, senderName }).catch((e) =>
+    console.log(JSON.stringify({ event: "ops_inbox_failed", id: platformMsgId, error: String(e?.message || e) }))
+  );
 
   await db
     .prepare("UPDATE ops_messages SET kind = ?, outcome = ?, detail = ? WHERE id = ?")

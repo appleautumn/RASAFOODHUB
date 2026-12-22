@@ -27,7 +27,9 @@ import {
   BookOpen,
   Server,
   PackageX,
+  ClipboardList,
 } from "lucide-react";
+import DailyOps from "./ops/DailyOps.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  Storage keys — everything merged into three keys, never one per row */
@@ -797,6 +799,7 @@ export default function App() {
     { id: "automation", label: "自动化与测试", icon: Zap },
     { id: "ai", label: "AI 助理", icon: Bot },
     { id: "campaign", label: "群发 Campaign", icon: Send },
+    { id: "ops", label: "每日营运", icon: ClipboardList },
     { id: "expiry", label: "Expiry 过期", icon: PackageX },
     { id: "activity", label: "团队活动", icon: History, adminOnly: true },
     { id: "wa", label: "WhatsApp 连接", icon: QrCode, adminOnly: true },
@@ -950,6 +953,7 @@ export default function App() {
           {page === "wa" && (isAdmin ? <WhatsAppLink /> : <Blocked />)}
           {page === "playbook" && (isAdmin ? <Playbook setToast={setToast} /> : <Blocked />)}
           {page === "machines" && (isAdmin ? <Machines machines={machines} reload={loadMachines} setToast={setToast} /> : <Blocked />)}
+          {page === "ops" && <DailyOps isAdmin={isAdmin} setToast={setToast} />}
           {page === "expiry" && <Expiry machines={machines} isAdmin={isAdmin} setToast={setToast} />}
         </main>
       </div>
@@ -959,12 +963,12 @@ export default function App() {
         <span className="font-mono">
           {customers.length} 位顾客 · {activities.length} 条纪录
         </span>
-        <button
+        {isAdmin && (<button
           onClick={resetAll}
           className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-red-50 hover:text-red-600"
         >
           <Trash2 className="h-3 w-3" /> resetAll
-        </button>
+        </button>)}
       </footer>
 
       {toastInfo && (
