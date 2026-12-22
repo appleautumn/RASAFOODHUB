@@ -41,35 +41,35 @@ const KEY_APPS = "rasa-crm:apps"; // { ai, automation, campaigns }
 /* ------------------------------- model ---------------------------- */
 
 const STAGES = [
-  { id: "new", label: "新进线", hint: "刚进线，还没开始收资料" },
-  { id: "awaiting_data", label: "待收资料", hint: "已发表格，等顾客填" },
-  { id: "verifying", label: "核实中", hint: "对机器系统 + FINEXUS" },
-  { id: "pending_remote", label: "待远端出货", hint: "已转真人，等 remote" },
-  { id: "remote_done", label: "已远端出货", hint: "跟进顾客收到没" },
-  { id: "awaiting_next_visit", label: "等待下次到访", hint: "顾客不在现场，会再来" },
-  { id: "refund_check", label: "退款检查", hint: "请顾客查 auto refund" },
-  { id: "escalated", label: "已升级真人", hint: "AI 停止自动回覆" },
-  { id: "dormant", label: "冷线索", hint: "7 天无回覆，暂停追问" },
-  { id: "closed", label: "已结束", hint: "已完成或已退款" },
+  { id: "new", label: "New", hint: "Just came in, no details collected yet" },
+  { id: "awaiting_data", label: "Awaiting details", hint: "Form sent, waiting for customer" },
+  { id: "verifying", label: "Verifying", hint: "Check machine system + FINEXUS" },
+  { id: "pending_remote", label: "Awaiting remote drop", hint: "Handed to staff, waiting for remote drop" },
+  { id: "remote_done", label: "Remote drop done", hint: "Check if customer received it" },
+  { id: "awaiting_next_visit", label: "Awaiting next visit", hint: "Customer not on site, will come back" },
+  { id: "refund_check", label: "Refund check", hint: "Ask customer to check auto refund" },
+  { id: "escalated", label: "Escalated to staff", hint: "AI stops auto-replying" },
+  { id: "dormant", label: "Dormant", hint: "No reply for 7 days, follow-up paused" },
+  { id: "closed", label: "Closed", hint: "Completed or refunded" },
 ];
 const STAGE_MAP = Object.fromEntries(STAGES.map((s) => [s.id, s]));
 const QUIET_STAGES = ["dormant", "closed"]; // 不进逾期名单
 
 const PRIORITIES = [
-  { id: "high", label: "高" },
-  { id: "medium", label: "中" },
-  { id: "low", label: "低" },
+  { id: "high", label: "High" },
+  { id: "medium", label: "Medium" },
+  { id: "low", label: "Low" },
 ];
 
 const MACHINE_STATUS = [
-  { id: "unknown", label: "未查" },
+  { id: "unknown", label: "Not checked" },
   { id: "delivered", label: "Delivered" },
   { id: "pending", label: "Pending" },
   { id: "faulty", label: "Faulty" },
 ];
 
 const FINEXUS_STATUS = [
-  { id: "unknown", label: "未查" },
+  { id: "unknown", label: "Not checked" },
   { id: "captured", label: "Captured" },
   { id: "void", label: "Void" },
   { id: "reverse", label: "Reverse" },
@@ -110,16 +110,16 @@ const isDueToday = (c) =>
   c.nextFollowUpDate === todayStr() && !QUIET_STAGES.includes(c.stage);
 
 const VIEWS = {
-  needs_reply: { label: "需要回覆", test: (c) => c.needsReply && !QUIET_STAGES.includes(c.stage) },
+  needs_reply: { label: "Needs reply", test: (c) => c.needsReply && !QUIET_STAGES.includes(c.stage) },
   awaiting_payment: {
-    label: "待付款核实",
+    label: "Payment to verify",
     test: (c) => c.finexusStatus === "unknown" && !QUIET_STAGES.includes(c.stage),
   },
-  overdue: { label: "跟进逾期", test: isOverdue },
-  due_today: { label: "今天到期", test: isDueToday },
-  aftercare: { label: "售后关怀", test: (c) => c.stage === "remote_done" },
+  overdue: { label: "Follow-up overdue", test: isOverdue },
+  due_today: { label: "Due today", test: isDueToday },
+  aftercare: { label: "Aftercare", test: (c) => c.stage === "remote_done" },
   high_priority: {
-    label: "高优先",
+    label: "High priority",
     test: (c) => c.priority === "high" && !QUIET_STAGES.includes(c.stage),
   },
 };
@@ -137,7 +137,11 @@ const DEMO_LOCATIONS = [
   "UiTM Shah Alam Blok C", "Stesen LRT Kelana Jaya", "Kilang Sunway Damansara",
   "SMK Taman Melawati", "Klinik Kesihatan Kepong",
 ];
-const DEMO_TAGS = ["回头客", "机器常故障", "员工餐厅", "夜班", "首次投诉"];
+/* 系统自动加的标签在资料库里是中文（自动化靠它比对），只在画面上换成英文 */
+const TAG_LABEL = { 新讯息: "New message", 待补号码: "Number needed", 暱称待确认: "Nickname to confirm" };
+const tagText = (t) => TAG_LABEL[t] || t;
+
+const DEMO_TAGS = ["Regular", "Machine often faulty", "Staff canteen", "Night shift", "First complaint"];
 
 function makeDemo(n = 20) {
   const out = [];
@@ -173,9 +177,9 @@ function makeDemo(n = 20) {
         {
           id: uid(),
           at: new Date(Date.now() - Math.random() * 9 * 864e5).toISOString(),
-          by: "系统",
+          by: "System",
           type: "message",
-          text: "顾客来讯：saya dah bayar tapi barang tak keluar",
+          text: "Customer message: saya dah bayar tapi barang tak keluar",
         },
       ],
     });
@@ -254,28 +258,28 @@ c-Thank you for your supporting! We look forward to see you again! ❤️`,
 };
 
 const AI_BLOCKS = [
-  { key: "product", label: "产品知识" },
-  { key: "replyRules", label: "回覆规则" },
-  { key: "salesRules", label: "销售规则" },
-  { key: "toneExamples", label: "语气范例" },
+  { key: "product", label: "Product knowledge" },
+  { key: "replyRules", label: "Reply rules" },
+  { key: "salesRules", label: "Sales rules" },
+  { key: "toneExamples", label: "Tone examples" },
 ];
 
 /** 命中就不呼叫 AI，直接转真人 */
 const ESCALATION_RULES = [
   {
     id: "refund_again",
-    label: "顾客再次要求 refund",
+    label: "Customer asks for refund again",
     words: ["refund", "duit balik", "balik duit", "pulangkan", "退款", "退钱", "还钱", "chargeback"],
   },
   {
     id: "not_returning",
-    label: "顾客不会再回同一地点",
+    label: "Customer will not return to the location",
     words: ["tak akan datang", "tak datang lagi", "not coming back", "won't be back", "wont be back",
       "last day", "dah pindah", "pindah", "moved out", "不会再去", "不会再来", "已经离开", "太远"],
   },
   {
     id: "quality",
-    label: "产品品质有问题 / 过期",
+    label: "Product quality issue / expired",
     words: ["expired", "expiry", "basi", "busuk", "rosak", "moldy", "mould", "mold", "stale",
       "sakit perut", "food poison", "过期", "发霉", "坏了", "变质", "吃了不舒服"],
   },
@@ -284,7 +288,7 @@ const ESCALATION_RULES = [
 /** 知识库没写的题目，AI 不准猜 */
 const UNKNOWN_TOPICS = {
   id: "unknown_topic",
-  label: "产品知识没写的问题（价格 / 库存 / 健康声明）",
+  label: "Not covered in product knowledge (price / stock / health claims)",
   words: ["price", "harga", "berapa ringgit", "how much", "discount", "diskaun", "promo",
     "stock", "sold out", "habis", "restock", "halal", "sugar", "calorie", "kalori",
     "allergy", "alergi", "健康", "成分", "价格", "多少钱", "库存", "补货", "折扣"],
@@ -305,26 +309,26 @@ function checkEscalation(text) {
 const DEFAULT_FLOWS = [
   {
     id: "flow_main",
-    name: "Customer Services 主流程",
+    name: "Customer Services main flow",
     status: "enabled",
     steps: [
-      { id: "s1", title: "Intake 进线", message: "Hi, Thank you for your message ☺️", options: ["顾客来讯", "顾客来电"] },
-      { id: "s2", title: "Collect Data 收资料", message: "请提供 Name / Location / Machine ID / Item no，并附上 TRANSACTION RECEIPT。", options: ["资料齐全", "资料不齐 → Follow Up"] },
-      { id: "s3", title: "Summaries 摘要", message: "扫描收据，读出 date / time / amount，整理成个案摘要。", options: ["读得到", "看不清 → 请重拍"] },
-      { id: "s4", title: "Verification 核实", message: "对机器系统（delivered / pending / faulty）与 FINEXUS 状态。", options: ["captured", "void / reverse / refunded"] },
-      { id: "s5", title: "Captured → 顾客在现场？", message: "请问你现在还在机器旁边吗？", options: ["在现场 → 转真人 remote", "不在但会再来 → 等待下次到访", "不会再来 → 转真人处理退款"] },
-      { id: "s6", title: "Remote Done 跟进", message: "已帮你重新出货，请问有拿到东西了吗？", options: ["收到 → 结案", "没收到 → 转真人"] },
-      { id: "s7", title: "Greeting 结案", message: "Thank you for your supporting! We look forward to see you again! ❤️", options: ["END"] },
+      { id: "s1", title: "Intake", message: "Hi, Thank you for your message ☺️", options: ["Customer message", "Customer call"] },
+      { id: "s2", title: "Collect Data", message: "请提供 Name / Location / Machine ID / Item no，并附上 TRANSACTION RECEIPT。", options: ["Details complete", "Details missing → Follow Up"] },
+      { id: "s3", title: "Summaries", message: "扫描收据，读出 date / time / amount，整理成个案摘要。", options: ["Readable", "Unclear → ask to retake"] },
+      { id: "s4", title: "Verification", message: "对机器系统（delivered / pending / faulty）与 FINEXUS 状态。", options: ["captured", "void / reverse / refunded"] },
+      { id: "s5", title: "Captured → Customer on site?", message: "请问你现在还在机器旁边吗？", options: ["On site → staff does remote drop", "Not there but coming back → Awaiting next visit", "Not coming back → staff handles refund"] },
+      { id: "s6", title: "Remote Done follow-up", message: "已帮你重新出货，请问有拿到东西了吗？", options: ["Received → close case", "Not received → hand to staff"] },
+      { id: "s7", title: "Closing greeting", message: "Thank you for your supporting! We look forward to see you again! ❤️", options: ["END"] },
     ],
   },
   {
     id: "flow_refund",
-    name: "Void / Refund 检查流程",
+    name: "Void / Refund check flow",
     status: "draft",
     steps: [
-      { id: "r1", title: "请顾客查 auto refund", message: "系统显示这笔款项没有成功扣款，请帮忙查看银行有没有自动退款 🙏", options: ["已退款", "还没退款"] },
-      { id: "r2", title: "认退款截图", message: "可以传退款的截图给我们核对吗？", options: ["截图正确 → 结案", "截图看不清 → 请重传"] },
-      { id: "r3", title: "Greeting 结案", message: "Thank you for your supporting! We look forward to see you again! ❤️", options: ["END"] },
+      { id: "r1", title: "Ask customer to check auto refund", message: "系统显示这笔款项没有成功扣款，请帮忙查看银行有没有自动退款 🙏", options: ["Refunded", "Not refunded yet"] },
+      { id: "r2", title: "Check refund screenshot", message: "可以传退款的截图给我们核对吗？", options: ["Screenshot correct → close case", "Screenshot unclear → ask to resend"] },
+      { id: "r3", title: "Closing greeting", message: "Thank you for your supporting! We look forward to see you again! ❤️", options: ["END"] },
     ],
   },
 ];
@@ -332,7 +336,7 @@ const DEFAULT_FLOWS = [
 const DEFAULT_KEYWORD_RULES = [
   {
     id: "kw_payment",
-    name: "付款关键字 → 发收集表格",
+    name: "Payment keyword → send details form",
     keywords: ["payment", "paid", "byr", "bayar"],
     reply: DEFAULT_AI.toneExamples.split("b-You may")[0].replace(/^a-/, "").trim(),
     enabled: true,
@@ -343,7 +347,7 @@ const DEFAULT_KEYWORD_RULES = [
   },
   {
     id: "kw_back",
-    name: "回来了关键字 → 接回旧个案",
+    name: "“I’m back” keyword → resume old case",
     keywords: ["back", "sampai", "here", "ready", "dah sampai", "arrived", "到了", "我来了"],
     reply: "收到！我们查到你之前的个案了，马上帮你安排出货，请在机器前稍等一下 🙏",
     enabled: true,
@@ -385,7 +389,7 @@ async function callClaude(system, userText) {
     .map((b) => b.text)
     .join("\n")
     .trim();
-  if (!text) throw new Error("回覆是空的");
+  if (!text) throw new Error("Empty reply");
   return text;
 }
 
@@ -505,12 +509,12 @@ export default function App() {
         const r = await fetch("/api/me", { credentials: "include" });
         if (!r.ok) throw new Error("HTTP " + r.status);
         const data = await r.json();
-        if (!data.ok || !data.user) throw new Error("回应里没有 user");
+        if (!data.ok || !data.user) throw new Error("No user in the response");
         if (!alive) return;
         setIdentity({ ...data.user, isAdmin: data.user.role === "admin" });
       } catch (e) {
         if (!alive) return;
-        setAuthError("拿不到登入身分。重新整理页面会跳回 Cloudflare Access 重新登入；若一直失败，打开 /api/authcheck 看原因。");
+        setAuthError("Could not get your login. Refresh the page to log in again through Cloudflare Access. If it keeps failing, open /api/authcheck to see why.");
         setLoading(false);
         return;
       }
@@ -551,7 +555,7 @@ export default function App() {
       setLoading(false);
     })().catch((e) => {
       if (!alive) return;
-      setLoadError("读取资料失败，画面显示的是空白资料。重新整理再试一次。");
+      setLoadError("Could not load data, so the screen is showing blank data. Refresh and try again.");
       setLoading(false);
     });
     return () => {
@@ -574,7 +578,7 @@ export default function App() {
         setToast(
           e && e.code === "conflict"
             ? { text: e.message, tone: "conflict", sticky: true }
-            : "储存失败，刚才的改动可能没存下来。"
+            : "Save failed. Your last change may not be saved."
         );
       }
     }, 400);
@@ -592,7 +596,7 @@ export default function App() {
         setToast(
           e && e.code === "conflict"
             ? { text: e.message, tone: "conflict", sticky: true }
-            : "设定储存失败，刚才的改动可能没存下来。"
+            : "Could not save settings. Your last change may not be saved."
         );
       }
     }, 400);
@@ -666,7 +670,7 @@ export default function App() {
     let next = pushTimeline(
       { ...c, stage: nextStage },
       "stage",
-      `阶段从「${from}」改为「${to}」`
+      `Stage changed from “${from}” to “${to}”`
     );
     if (QUIET_STAGES.includes(nextStage)) {
       next = { ...next, nextFollowUpDate: "", priority: "low", needsReply: false };
@@ -677,7 +681,7 @@ export default function App() {
   const addCustomer = (data) => {
     const c = touch({ ...blankCustomer(), ...data });
     setCustomers((p) => [c, ...p]);
-    logActivity("新增客户", c.name || c.whatsapp || "未命名", `建立个案，阶段「${STAGE_MAP[c.stage].label}」`);
+    logActivity("Add customer", c.name || c.whatsapp || "Unnamed", `Case created, stage “${STAGE_MAP[c.stage].label}”`);
     return c;
   };
 
@@ -694,12 +698,12 @@ export default function App() {
     const c = customers.find((x) => x.id === id);
     if (patch.stage && c && patch.stage !== c.stage) {
       logActivity(
-        "换阶段",
+        "Change stage",
         c.name || c.whatsapp,
-        `阶段从「${STAGE_MAP[c.stage]?.label}」改为「${STAGE_MAP[patch.stage]?.label}」`
+        `Stage changed from “${STAGE_MAP[c.stage]?.label}” to “${STAGE_MAP[patch.stage]?.label}”`
       );
     } else if (logDesc) {
-      logActivity("编辑客户", c?.name || "客户", logDesc);
+      logActivity("Edit customer", c?.name || "Customer", logDesc);
     }
   };
 
@@ -708,7 +712,7 @@ export default function App() {
       prev.map((c) => (c.id === id ? touch(pushTimeline(c, "note", text)) : c))
     );
     const c = customers.find((x) => x.id === id);
-    logActivity("加纪录", c?.name || "客户", text.slice(0, 60));
+    logActivity("Add note", c?.name || "Customer", text.slice(0, 60));
   };
 
   /** 群发模拟写纪录，不重复灌爆团队活动 */
@@ -740,23 +744,23 @@ export default function App() {
         if (patch.stage) return applyStage(c, patch.stage);
         if (patch.addTag) {
           const tags = Array.from(new Set([...(c.tags || []), patch.addTag]));
-          return touch(pushTimeline({ ...c, tags }, "system", `批量加标签「${patch.addTag}」`));
+          return touch(pushTimeline({ ...c, tags }, "system", `Bulk: added tag “${patch.addTag}”`));
         }
-        return touch(pushTimeline({ ...c, ...patch }, "system", `批量${label}`));
+        return touch(pushTimeline({ ...c, ...patch }, "system", `Bulk: ${label}`));
       })
     );
-    logActivity("批量操作", `${capped.length} 位顾客`, label);
+    logActivity("Bulk action", `${capped.length} customers`, label);
   };
 
   const seedDemo = () => {
     const demo = makeDemo(20);
     setCustomers((p) => [...demo, ...p]);
-    logActivity("新增客户", "示范资料", "产生 20 笔示范个案");
-    setToast("已加入 20 笔示范资料");
+    logActivity("Add customer", "Demo data", "Created 20 demo cases");
+    setToast("Added 20 demo records");
   };
 
   const resetAll = async () => {
-    if (!window.confirm("清空所有顾客、纪录与设定？这个动作无法复原。")) return;
+    if (!window.confirm("Delete ALL customers, records and settings? This cannot be undone.")) return;
     setCustomers([]);
     setActivities([]);
     setApps(DEFAULT_APPS);
@@ -764,9 +768,9 @@ export default function App() {
       await window.storage.delete(KEY_MAIN);
       await window.storage.delete(KEY_LOG);
       await window.storage.delete(KEY_APPS);
-      setToast("已清空，可以重新开始");
+      setToast("Cleared. You can start again");
     } catch (e) {
-      setToast("清空画面成功，但储存清除失败。");
+      setToast("The screen was cleared, but the saved data could not be deleted.");
     }
   };
 
@@ -796,15 +800,15 @@ export default function App() {
   const NAV = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Lead Pipeline", icon: Users },
-    { id: "automation", label: "自动化与测试", icon: Zap },
-    { id: "ai", label: "AI 助理", icon: Bot },
-    { id: "campaign", label: "群发 Campaign", icon: Send },
-    { id: "ops", label: "每日营运", icon: ClipboardList },
-    { id: "expiry", label: "Expiry 过期", icon: PackageX },
-    { id: "activity", label: "团队活动", icon: History, adminOnly: true },
-    { id: "wa", label: "WhatsApp 连接", icon: QrCode, adminOnly: true },
-    { id: "playbook", label: "回覆剧本", icon: BookOpen, adminOnly: true },
-    { id: "machines", label: "机器清单", icon: Server, adminOnly: true },
+    { id: "automation", label: "Automation & testing", icon: Zap },
+    { id: "ai", label: "AI assistant", icon: Bot },
+    { id: "campaign", label: "Campaigns", icon: Send },
+    { id: "ops", label: "Daily Operations", icon: ClipboardList },
+    { id: "expiry", label: "Expiry", icon: PackageX },
+    { id: "activity", label: "Team activity", icon: History, adminOnly: true },
+    { id: "wa", label: "WhatsApp connection", icon: QrCode, adminOnly: true },
+    { id: "playbook", label: "Reply playbook", icon: BookOpen, adminOnly: true },
+    { id: "machines", label: "Machine list", icon: Server, adminOnly: true },
   ];
   const visibleNav = NAV.filter((n) => !n.adminOnly || isAdmin);
 
@@ -817,7 +821,7 @@ export default function App() {
       <div className="flex h-screen items-center justify-center bg-slate-50 p-6">
         <div className="max-w-md rounded border border-amber-200 bg-amber-50 p-6 text-center">
           <ShieldAlert className="mx-auto mb-2 h-6 w-6 text-amber-600" />
-          <div className="font-medium text-amber-900">无法确认登入身分</div>
+          <div className="font-medium text-amber-900">Could not confirm your login</div>
           <p className="mt-1 text-sm text-amber-800">{authError}</p>
         </div>
       </div>
@@ -829,7 +833,7 @@ export default function App() {
       <div className="flex h-screen items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 text-slate-500">
           <Loader2 className="h-5 w-5 animate-spin" />
-          <span className="text-sm">正在读取资料…</span>
+          <span className="text-sm">Loading data…</span>
         </div>
       </div>
     );
@@ -849,7 +853,7 @@ export default function App() {
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <span className="text-sm text-slate-500">已登入：</span>
+          <span className="text-sm text-slate-500">Logged in: </span>
           <span className="text-sm font-medium">{identity?.name}</span>
           <span className="font-mono text-xs text-slate-400">{identity?.email}</span>
           {/* 角色由 users 表决定，画面上不能改 */}
@@ -858,7 +862,7 @@ export default function App() {
               "rounded px-2 py-0.5 text-xs font-medium",
               isAdmin ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"
             )}
-            title="角色由 users 表决定，无法在这里更改"
+            title="Your role is set in the users table and cannot be changed here"
           >
             {identity?.role}
           </span>
@@ -961,7 +965,7 @@ export default function App() {
       {/* 底部 */}
       <footer className="flex items-center justify-between border-t border-slate-200 bg-white px-4 py-2 text-[11px] text-slate-400">
         <span className="font-mono">
-          {customers.length} 位顾客 · {activities.length} 条纪录
+          {customers.length} customers · {activities.length} log entries
         </span>
         {isAdmin && (<button
           onClick={resetAll}
@@ -991,13 +995,13 @@ export default function App() {
                 onClick={() => window.location.reload()}
                 className="rounded bg-red-700 px-2 py-1 text-xs font-medium text-white hover:bg-red-800"
               >
-                重新载入
+                Reload
               </button>
               <button
                 type="button"
                 onClick={() => setToast("")}
                 className="rounded p-1 text-red-700 hover:bg-red-100"
-                aria-label="关闭"
+                aria-label="Close"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1052,8 +1056,8 @@ function Overview({ customers, onJump, onSeed }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold">今天需要处理什么</h1>
-        <p className="text-sm text-slate-500">点任何一张卡片，直接跳到 Pipeline 的对应名单。</p>
+        <h1 className="text-lg font-semibold">What needs attention today</h1>
+        <p className="text-sm text-slate-500">Click any card to open that list in the Pipeline.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -1074,26 +1078,26 @@ function Overview({ customers, onJump, onSeed }) {
 
       <section className="rounded border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-semibold">今天的优先工作清单</h2>
-          <span className="font-mono text-xs text-slate-400">{worklist.length} 项</span>
+          <h2 className="text-sm font-semibold">Today's priority list</h2>
+          <span className="font-mono text-xs text-slate-400">{worklist.length} items</span>
         </div>
         {worklist.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
-            <p>今天没有待处理的个案。</p>
+            <p>No cases to handle today.</p>
             <button onClick={onSeed} className="mt-3 text-teal-700 underline">
-              产生 20 笔示范资料试试
+              Create 20 demo records to try
             </button>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
             {worklist.map(({ c }) => (
               <li key={c.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
-                <span className="font-medium">{c.name || "未命名"}</span>
+                <span className="font-medium">{c.name || "Unnamed"}</span>
                 <span className="font-mono text-xs text-slate-400">{c.machineId}</span>
                 <Pill tone={stageTone(c.stage)}>{STAGE_MAP[c.stage]?.label}</Pill>
-                {c.needsReply && <Pill tone="teal">需要回覆</Pill>}
-                {isOverdue(c) && <Pill tone="red">逾期 {c.nextFollowUpDate}</Pill>}
-                {c.priority === "high" && <Pill tone="amber">高优先</Pill>}
+                {c.needsReply && <Pill tone="teal">Needs reply</Pill>}
+                {isOverdue(c) && <Pill tone="red">Overdue {c.nextFollowUpDate}</Pill>}
+                {c.priority === "high" && <Pill tone="amber">High priority</Pill>}
                 <span className="ml-auto font-mono text-xs text-slate-400">{c.locationName}</span>
               </li>
             ))}
@@ -1132,7 +1136,7 @@ function Pipeline({
     if (view !== "all" && VIEWS[view]) rows = rows.filter(VIEWS[view].test);
     if (needle) {
       rows = rows.filter((c) =>
-        [c.name, c.whatsapp, c.machineId, c.locationName, c.itemNo, (c.tags || []).join(" ")]
+        [c.name, c.whatsapp, c.machineId, c.locationName, c.itemNo, (c.tags || []).flatMap((t) => [t, tagText(t)]).join(" ")]
           .join(" ")
           .toLowerCase()
           .includes(needle)
@@ -1167,11 +1171,11 @@ function Pipeline({
   const open = customers.find((c) => c.id === openId) || null;
 
   const toggle = (id) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= BULK_LIMIT ? (setToast(`一次最多选 ${BULK_LIMIT} 位`), s) : [...s, id]));
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= BULK_LIMIT ? (setToast(`You can select up to ${BULK_LIMIT} at a time`), s) : [...s, id]));
 
   const selectAllShown = () => {
     const ids = shown.map((c) => c.id).slice(0, BULK_LIMIT);
-    if (shown.length > BULK_LIMIT) setToast(`只选取前 ${BULK_LIMIT} 位，这是批量上限`);
+    if (shown.length > BULK_LIMIT) setToast(`Only the first ${BULK_LIMIT} were selected (bulk limit)`);
     setSelected(ids);
   };
 
@@ -1193,12 +1197,12 @@ function Pipeline({
       <div className="flex flex-wrap items-center gap-2">
         <div>
           <h1 className="text-lg font-semibold">Lead Pipeline</h1>
-          <p className="text-sm text-slate-500">点阶段卡片筛选下方名单。</p>
+          <p className="text-sm text-slate-500">Click a stage card to filter the list below.</p>
         </div>
         <div className="ml-auto flex gap-2">
-          <Btn onClick={seedDemo}>产生 20 笔示范资料</Btn>
+          <Btn onClick={seedDemo}>Create 20 demo records</Btn>
           <Btn variant="primary" onClick={() => setShowNew(true)}>
-            <Plus className="mr-1 inline h-4 w-4" />新增客户
+            <Plus className="mr-1 inline h-4 w-4" />Add customer
           </Btn>
         </div>
       </div>
@@ -1206,7 +1210,7 @@ function Pipeline({
       {/* 阶段卡片 */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <StageCard
-          label="全部"
+          label="All"
           count={stageCounts.all}
           active={stage === "all"}
           onClick={() => setStage("all")}
@@ -1230,18 +1234,18 @@ function Pipeline({
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜寻姓名、号码、Machine ID、地点、Item no…"
+            placeholder="Search name, number, Machine ID, location, Item no…"
             className={cx(inputCls, "pl-8")}
           />
         </div>
         <select value={view} onChange={(e) => setView(e.target.value)} className={cx(inputCls, "w-auto")}>
-          <option value="all">全部名单</option>
+          <option value="all">All customers</option>
           {Object.entries(VIEWS).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
         </select>
         <span className="font-mono text-xs text-slate-400">
-          {filtered.length} 笔
+          {filtered.length} records
         </span>
       </div>
 
@@ -1252,7 +1256,7 @@ function Pipeline({
           onApply={(patch, label) => {
             bulkApply(selected, patch, label);
             setSelected([]);
-            setToast(`已对 ${Math.min(selected.length, BULK_LIMIT)} 位顾客${label}`);
+            setToast(`${Math.min(selected.length, BULK_LIMIT)} customers updated: ${label}`);
           }}
         />
       )}
@@ -1269,15 +1273,15 @@ function Pipeline({
                   onChange={(e) => (e.target.checked ? selectAllShown() : setSelected([]))}
                 />
               </th>
-              <th className="px-3 py-2">{sortBtn("name", "顾客")}</th>
+              <th className="px-3 py-2">{sortBtn("name", "Customer")}</th>
               <th className="px-3 py-2">{sortBtn("machineId", "Machine")}</th>
-              <th className="px-3 py-2">{sortBtn("locationName", "机器名称")}</th>
-              <th className="px-3 py-2">{sortBtn("receiptDate", "交易时间")}</th>
-              <th className="px-3 py-2 text-right">{sortBtn("receiptAmount", "交易金额")}</th>
-              <th className="px-3 py-2">{sortBtn("stage", "阶段")}</th>
-              <th className="px-3 py-2">{sortBtn("priority", "优先")}</th>
-              <th className="px-3 py-2">{sortBtn("nextFollowUpDate", "下次跟进")}</th>
-              <th className="px-3 py-2">{sortBtn("updatedAt", "最后更新")}</th>
+              <th className="px-3 py-2">{sortBtn("locationName", "Machine name")}</th>
+              <th className="px-3 py-2">{sortBtn("receiptDate", "Transaction time")}</th>
+              <th className="px-3 py-2 text-right">{sortBtn("receiptAmount", "Amount")}</th>
+              <th className="px-3 py-2">{sortBtn("stage", "Stage")}</th>
+              <th className="px-3 py-2">{sortBtn("priority", "Priority")}</th>
+              <th className="px-3 py-2">{sortBtn("nextFollowUpDate", "Next follow-up")}</th>
+              <th className="px-3 py-2">{sortBtn("updatedAt", "Last updated")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -1298,12 +1302,12 @@ function Pipeline({
                   />
                 </td>
                 <td className="px-3 py-2">
-                  <div className="font-medium">{c.name || "未命名"}</div>
+                  <div className="font-medium">{c.name || "Unnamed"}</div>
                   <div className="font-mono text-xs text-slate-400">{c.whatsapp}</div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {c.needsReply && <Pill tone="teal">需要回覆</Pill>}
+                    {c.needsReply && <Pill tone="teal">Needs reply</Pill>}
                     {(c.tags || []).map((t) => (
-                      <Pill key={t}>{t}</Pill>
+                      <Pill key={t}>{tagText(t)}</Pill>
                     ))}
                   </div>
                 </td>
@@ -1361,7 +1365,7 @@ function Pipeline({
         </table>
         {shown.length === 0 && (
           <div className="p-10 text-center text-sm text-slate-500">
-            没有符合条件的顾客。换个筛选，或新增一位。
+            No customers match. Change the filter or add one.
           </div>
         )}
       </div>
@@ -1369,7 +1373,7 @@ function Pipeline({
       {limit < filtered.length && (
         <div className="text-center">
           <Btn onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-            载入更多（还有 {filtered.length - limit} 笔）
+            Load more ({filtered.length - limit} left)
           </Btn>
         </div>
       )}
@@ -1390,7 +1394,7 @@ function Pipeline({
           onSave={(d) => {
             addCustomer(d);
             setShowNew(false);
-            setToast("已新增顾客");
+            setToast("Customer added");
           }}
         />
       )}
@@ -1420,17 +1424,17 @@ function BulkBar({ count, onClear, onApply }) {
   const [tag, setTag] = useState("");
   return (
     <div className="flex flex-wrap items-center gap-2 rounded border border-teal-300 bg-teal-50 px-3 py-2">
-      <span className="text-sm font-medium text-teal-900">已选 {count} 位</span>
+      <span className="text-sm font-medium text-teal-900">{count} selected</span>
       <select
         defaultValue=""
         onChange={(e) => {
           if (!e.target.value) return;
-          onApply({ stage: e.target.value }, `改阶段为「${STAGE_MAP[e.target.value].label}」`);
+          onApply({ stage: e.target.value }, `stage set to “${STAGE_MAP[e.target.value].label}”`);
           e.target.value = "";
         }}
         className={cx(inputCls, "w-auto")}
       >
-        <option value="">改阶段…</option>
+        <option value="">Change stage…</option>
         {STAGES.map((s) => (
           <option key={s.id} value={s.id}>{s.label}</option>
         ))}
@@ -1441,13 +1445,13 @@ function BulkBar({ count, onClear, onApply }) {
           if (!e.target.value) return;
           onApply(
             { priority: e.target.value },
-            `改优先级为「${PRIORITIES.find((p) => p.id === e.target.value).label}」`
+            `priority set to “${PRIORITIES.find((p) => p.id === e.target.value).label}”`
           );
           e.target.value = "";
         }}
         className={cx(inputCls, "w-auto")}
       >
-        <option value="">改优先级…</option>
+        <option value="">Change priority…</option>
         {PRIORITIES.map((p) => (
           <option key={p.id} value={p.id}>{p.label}</option>
         ))}
@@ -1455,19 +1459,19 @@ function BulkBar({ count, onClear, onApply }) {
       <input
         value={tag}
         onChange={(e) => setTag(e.target.value)}
-        placeholder="加标签…"
+        placeholder="Add tag…"
         className={cx(inputCls, "w-28")}
       />
       <Btn
         disabled={!tag.trim()}
         onClick={() => {
-          onApply({ addTag: tag.trim() }, `加标签「${tag.trim()}」`);
+          onApply({ addTag: tag.trim() }, `added tag “${tag.trim()}”`);
           setTag("");
         }}
       >
-        加上
+        Add
       </Btn>
-      <Btn variant="ghost" onClick={onClear} className="ml-auto">取消选取</Btn>
+      <Btn variant="ghost" onClick={onClear} className="ml-auto">Clear selection</Btn>
     </div>
   );
 }
@@ -1486,7 +1490,7 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
       <aside className="flex w-full max-w-md flex-col overflow-y-auto border-l border-slate-200 bg-white">
         <div className="sticky top-0 flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-3">
           <div className="min-w-0">
-            <div className="truncate font-semibold">{c.name || "未命名顾客"}</div>
+            <div className="truncate font-semibold">{c.name || "Unnamed customer"}</div>
             <div className="font-mono text-xs text-slate-400">{c.whatsapp}</div>
           </div>
           <button onClick={onClose} className="ml-auto rounded p-1 hover:bg-slate-100">
@@ -1498,23 +1502,23 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
           <Btn
             variant="primary"
             className="w-full"
-            onClick={() => setToast("发讯息功能会在阶段 2 接上 WhatsApp API")}
+            onClick={() => setToast("Sending messages will be available once the WhatsApp API is connected (phase 2)")}
           >
-            <MessageSquare className="mr-1 inline h-4 w-4" />发讯息
+            <MessageSquare className="mr-1 inline h-4 w-4" />Send message
           </Btn>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="姓名">
-              <input value={c.name} onChange={(e) => set({ name: e.target.value }, "改姓名")} className={inputCls} />
+            <Field label="Name">
+              <input value={c.name} onChange={(e) => set({ name: e.target.value }, "Name changed")} className={inputCls} />
             </Field>
             <Field label="WhatsApp">
-              <input value={c.whatsapp} onChange={(e) => set({ whatsapp: e.target.value }, "改号码")} className={inputCls} />
+              <input value={c.whatsapp} onChange={(e) => set({ whatsapp: e.target.value }, "Number changed")} className={inputCls} />
             </Field>
             <Field label="Machine ID">
               <MachinePicker
                 machines={machines}
                 machineId={c.machineId}
-                onPick={(patch) => set(patch, "改 Machine ID")}
+                onPick={(patch) => set(patch, "Machine ID changed")}
               />
             </Field>
             <Field label="Location Name">
@@ -1522,111 +1526,111 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
               <input
                 value={c.locationName}
                 readOnly
-                placeholder="选了 Machine ID 就会自动带出来"
+                placeholder="Filled in automatically when you pick a Machine ID"
                 className={cx(inputCls, "bg-slate-50 text-slate-600")}
               />
             </Field>
             <Field label="Item No">
-              <input value={c.itemNo} onChange={(e) => set({ itemNo: e.target.value }, "改 Item no")} className={inputCls} />
+              <input value={c.itemNo} onChange={(e) => set({ itemNo: e.target.value }, "Item no changed")} className={inputCls} />
             </Field>
-            <Field label="联络人类型">
-              <select value={c.contactType} onChange={(e) => set({ contactType: e.target.value }, "改联络人类型")} className={inputCls}>
+            <Field label="Contact type">
+              <select value={c.contactType} onChange={(e) => set({ contactType: e.target.value }, "Contact type changed")} className={inputCls}>
                 {CONTACT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
               </select>
             </Field>
           </div>
 
           <div className="rounded border border-slate-200 p-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">收据摘要</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Receipt summary</div>
             <div className="grid grid-cols-3 gap-2">
-              <Field label="日期">
-                <input type="date" value={c.receiptDate} onChange={(e) => set({ receiptDate: e.target.value }, "改收据日期")} className={inputCls} />
+              <Field label="Date">
+                <input type="date" value={c.receiptDate} onChange={(e) => set({ receiptDate: e.target.value }, "Receipt date changed")} className={inputCls} />
               </Field>
-              <Field label="时间">
-                <input value={c.receiptTime} onChange={(e) => set({ receiptTime: e.target.value }, "改收据时间")} placeholder="14:32" className={inputCls} />
+              <Field label="Time">
+                <input value={c.receiptTime} onChange={(e) => set({ receiptTime: e.target.value }, "Receipt time changed")} placeholder="14:32" className={inputCls} />
               </Field>
-              <Field label="金额 RM">
-                <input value={c.receiptAmount} onChange={(e) => set({ receiptAmount: e.target.value }, "改金额")} className={inputCls} />
+              <Field label="Amount RM">
+                <input value={c.receiptAmount} onChange={(e) => set({ receiptAmount: e.target.value }, "Amount changed")} className={inputCls} />
               </Field>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="机器系统">
-              <select value={c.machineStatus} onChange={(e) => set({ machineStatus: e.target.value }, "改机器状态")} className={inputCls}>
+            <Field label="Machine system">
+              <select value={c.machineStatus} onChange={(e) => set({ machineStatus: e.target.value }, "Machine status changed")} className={inputCls}>
                 {MACHINE_STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select>
             </Field>
             <Field label="FINEXUS">
-              <select value={c.finexusStatus} onChange={(e) => set({ finexusStatus: e.target.value }, "改 FINEXUS 状态")} className={inputCls}>
+              <select value={c.finexusStatus} onChange={(e) => set({ finexusStatus: e.target.value }, "FINEXUS status changed")} className={inputCls}>
                 {FINEXUS_STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select>
             </Field>
-            <Field label="阶段">
+            <Field label="Stage">
               <select value={c.stage} onChange={(e) => set({ stage: e.target.value })} className={inputCls}>
                 {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select>
             </Field>
-            <Field label="优先级">
-              <select value={c.priority} onChange={(e) => set({ priority: e.target.value }, "改优先级")} className={inputCls}>
+            <Field label="Priority">
+              <select value={c.priority} onChange={(e) => set({ priority: e.target.value }, "Priority changed")} className={inputCls}>
                 {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
             </Field>
-            <Field label="下次跟进日期">
-              <input type="date" value={c.nextFollowUpDate || ""} onChange={(e) => set({ nextFollowUpDate: e.target.value }, "改跟进日期")} className={inputCls} />
+            <Field label="Next follow-up date">
+              <input type="date" value={c.nextFollowUpDate || ""} onChange={(e) => set({ nextFollowUpDate: e.target.value }, "Follow-up date changed")} className={inputCls} />
             </Field>
             <div className="flex items-end gap-4 pb-1">
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={c.needsReply} onChange={(e) => set({ needsReply: e.target.checked }, "改需要回覆")} />
-                需要回覆
+                <input type="checkbox" checked={c.needsReply} onChange={(e) => set({ needsReply: e.target.checked }, "Needs reply changed")} />
+                Needs reply
               </label>
             </div>
           </div>
 
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={c.broadcastOptIn} onChange={(e) => set({ broadcastOptIn: e.target.checked }, "改群发同意")} />
-            Broadcast 允许（预设 No）
+            <input type="checkbox" checked={c.broadcastOptIn} onChange={(e) => set({ broadcastOptIn: e.target.checked }, "Broadcast consent changed")} />
+            Broadcast allowed (default No)
           </label>
 
           {QUIET_STAGES.includes(c.stage) && (
             <div className="rounded bg-slate-100 px-3 py-2 text-xs text-slate-600">
-              这个阶段不会出现在逾期名单，跟进日期已清空、优先级设为低。
+              Cases in this stage do not appear in the overdue list. The follow-up date is cleared and priority is set to Low.
             </div>
           )}
 
-          <Field label="标签">
+          <Field label="Tags">
             <div className="mb-2 flex flex-wrap gap-1">
               {(c.tags || []).map((t) => (
                 <button
                   key={t}
-                  onClick={() => set({ tags: c.tags.filter((x) => x !== t) }, `移除标签「${t}」`)}
+                  onClick={() => set({ tags: c.tags.filter((x) => x !== t) }, `Removed tag “${tagText(t)}”`)}
                   className="rounded bg-slate-100 px-2 py-0.5 text-xs hover:bg-red-100"
                 >
-                  {t} ×
+                  {tagText(t)} ×
                 </button>
               ))}
             </div>
             <div className="flex gap-2">
-              <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="新标签" className={inputCls} />
+              <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="New tag" className={inputCls} />
               <Btn
                 disabled={!tagInput.trim()}
                 onClick={() => {
-                  set({ tags: Array.from(new Set([...(c.tags || []), tagInput.trim()])) }, `加标签「${tagInput.trim()}」`);
+                  set({ tags: Array.from(new Set([...(c.tags || []), tagInput.trim()])) }, `Added tag “${tagInput.trim()}”`);
                   setTagInput("");
                 }}
               >
-                加
+                Add
               </Btn>
             </div>
           </Field>
 
-          <Field label="备注">
-            <textarea value={c.notes} onChange={(e) => set({ notes: e.target.value }, "改备注")} rows={3} className={inputCls} />
+          <Field label="Notes">
+            <textarea value={c.notes} onChange={(e) => set({ notes: e.target.value }, "Notes changed")} rows={3} className={inputCls} />
           </Field>
 
           <div className="border-t border-slate-200 pt-4">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              对话与跟进纪录
+              Conversation and follow-up history
             </div>
             <div className="mb-3 flex gap-2">
               <input
@@ -1638,7 +1642,7 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
                     setNote("");
                   }
                 }}
-                placeholder="加一条纪录…"
+                placeholder="Add a note…"
                 className={inputCls}
               />
               <Btn
@@ -1649,7 +1653,7 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
                   setNote("");
                 }}
               >
-                加入
+                Add
               </Btn>
             </div>
             <ol className="space-y-3">
@@ -1662,7 +1666,7 @@ function Drawer({ customer: c, onClose, onUpdate, onNote, setToast, machines = [
                 </li>
               ))}
               {(c.timeline || []).length === 0 && (
-                <li className="text-sm text-slate-400">还没有纪录。</li>
+                <li className="text-sm text-slate-400">No records yet.</li>
               )}
             </ol>
           </div>
@@ -1679,13 +1683,13 @@ function NewCustomer({ onClose, onSave }) {
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 p-4">
       <div className="w-full max-w-md rounded border border-slate-200 bg-white p-4">
         <div className="mb-3 flex items-center">
-          <h2 className="font-semibold">新增客户</h2>
+          <h2 className="font-semibold">Add customer</h2>
           <button onClick={onClose} className="ml-auto rounded p-1 hover:bg-slate-100">
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="space-y-3">
-          <Field label="姓名">
+          <Field label="Name">
             <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} className={inputCls} />
           </Field>
           <Field label="WhatsApp">
@@ -1706,8 +1710,8 @@ function NewCustomer({ onClose, onSave }) {
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <Btn onClick={onClose}>取消</Btn>
-          <Btn variant="primary" disabled={!ok} onClick={() => onSave(d)}>建立个案</Btn>
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn variant="primary" disabled={!ok} onClick={() => onSave(d)}>Create case</Btn>
         </div>
       </div>
     </div>
@@ -1741,7 +1745,7 @@ function WhatsAppTestSend() {
       const data = await res.json().catch(() => ({}));
       setResult(
         res.ok && data.sent
-          ? { ok: true, text: `已送出（id ${data.id ?? "—"}）。对方手机应该收得到。` }
+          ? { ok: true, text: `Sent (id ${data.id ?? "—"}). It should arrive on their phone.` }
           : { ok: false, text: data.detail || data.error || `HTTP ${res.status}` }
       );
       if (res.ok && data.sent) setBody("");
@@ -1754,23 +1758,23 @@ function WhatsAppTestSend() {
 
   return (
     <div className="mt-4 rounded border border-slate-200 bg-white p-4">
-      <div className="text-sm font-medium text-slate-900">试送一则</div>
+      <div className="text-sm font-medium text-slate-900">Send a test message</div>
       <p className="mt-1 text-xs text-slate-500">
-        用来确认出讯这条路通不通。送出的讯息会经由 webhook 回来，自动记进那位顾客的对话纪录。
+        Checks that outgoing messages work. The sent message comes back through the webhook and is saved in that customer's conversation.
       </p>
 
       <div className="mt-3 space-y-2">
         <input
           value={to}
           onChange={(e) => setTo(e.target.value)}
-          placeholder="号码，例如 0123456789"
+          placeholder="Number, e.g. 0123456789"
           className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
         />
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={2}
-          placeholder="讯息内容"
+          placeholder="Message"
           className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
         />
         <button
@@ -1778,7 +1782,7 @@ function WhatsAppTestSend() {
           disabled={busy || !to.trim() || !body.trim()}
           className="inline-flex items-center gap-1.5 rounded bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-40"
         >
-          <Send className="h-3.5 w-3.5" /> {busy ? "送出中…" : "送出"}
+          <Send className="h-3.5 w-3.5" /> {busy ? "Sending…" : "Send"}
         </button>
       </div>
 
@@ -1858,7 +1862,7 @@ function WhatsAppLink() {
       if (!res.ok) {
         setState({ kind: "error", detail: body.detail || body.error || `HTTP ${res.status}` });
       } else {
-        setState({ kind: "waiting", detail: "已要求重新连结，等待新的 QR…" });
+        setState({ kind: "waiting", detail: "Reconnect requested, waiting for a new QR…" });
         setTimeout(poll, 2000);
       }
     } catch (e) {
@@ -1869,24 +1873,24 @@ function WhatsAppLink() {
   }
 
   const badge = {
-    loading: ["读取中…", "bg-slate-100 text-slate-600"],
-    connected: ["已连线", "bg-emerald-100 text-emerald-800"],
-    qr: ["等待扫码", "bg-amber-100 text-amber-800"],
-    waiting: ["等待扫码", "bg-amber-100 text-amber-800"],
-    error: ["未连线", "bg-rose-100 text-rose-800"],
-  }[state.kind] || ["未连线", "bg-rose-100 text-rose-800"];
+    loading: ["Loading…", "bg-slate-100 text-slate-600"],
+    connected: ["Connected", "bg-emerald-100 text-emerald-800"],
+    qr: ["Waiting for scan", "bg-amber-100 text-amber-800"],
+    waiting: ["Waiting for scan", "bg-amber-100 text-amber-800"],
+    error: ["Not connected", "bg-rose-100 text-rose-800"],
+  }[state.kind] || ["Not connected", "bg-rose-100 text-rose-800"];
 
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">WhatsApp 连接</h1>
+        <h1 className="text-lg font-semibold">WhatsApp connection</h1>
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge[1]}`}>{badge[0]}</span>
       </div>
 
       <div className="rounded border border-slate-200 bg-white p-6">
         {state.kind === "loading" && (
           <div className="flex items-center gap-2 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> 正在向桥接机确认状态…
+            <Loader2 className="h-4 w-4 animate-spin" /> Checking bridge status…
           </div>
         )}
 
@@ -1895,10 +1899,10 @@ function WhatsAppLink() {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
               <Check className="h-6 w-6 text-emerald-700" />
             </div>
-            <div className="font-medium text-slate-900">已连线</div>
-            <div className="mt-1 font-mono text-sm text-slate-600">{state.phone || "（号码未回报）"}</div>
+            <div className="font-medium text-slate-900">Connected</div>
+            <div className="mt-1 font-mono text-sm text-slate-600">{state.phone || "(number not reported)"}</div>
             <p className="mt-3 text-xs text-slate-500">
-              进来的讯息会自动写进 CRM。重启桥接机不需要重新扫码。
+              Incoming messages are saved to the CRM automatically. Restarting the bridge does not need a new scan.
             </p>
           </div>
         )}
@@ -1907,34 +1911,34 @@ function WhatsAppLink() {
           <div className="text-center">
             <img
               src={state.src}
-              alt="WhatsApp 登入 QR"
+              alt="WhatsApp login QR"
               width={320}
               height={320}
               className="mx-auto rounded border border-slate-200"
             />
             <p className="mt-3 text-sm text-slate-600">
-              手机 WhatsApp → 设定 → 已连结的装置 → 连结装置，扫这个码
+              On your phone: WhatsApp → Settings → Linked devices → Link a device, then scan this code
             </p>
-            <p className="mt-1 text-xs text-slate-400">QR 会过期，这一页每 20 秒自动换新的</p>
+            <p className="mt-1 text-xs text-slate-400">The QR expires. This page refreshes it every 20 seconds</p>
           </div>
         )}
 
         {state.kind === "waiting" && (
           <div className="flex items-center gap-2 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" />
-            {state.detail || "桥接机还没产生 QR，稍等…"}
+            {state.detail || "The bridge has not created a QR yet, please wait…"}
           </div>
         )}
 
         {state.kind === "error" && (
           <div className="rounded border border-rose-200 bg-rose-50 p-4">
             <div className="flex items-center gap-2 font-medium text-rose-900">
-              <AlertTriangle className="h-4 w-4" /> 连不上桥接机
+              <AlertTriangle className="h-4 w-4" /> Cannot reach the bridge
             </div>
             <p className="mt-1 break-words text-sm text-rose-800">{state.detail}</p>
             {state.error === "bridge_not_configured" && (
               <p className="mt-2 text-xs text-rose-700">
-                Worker 还没设定 WA_BRIDGE_URL / WA_BRIDGE_SECRET。
+                WA_BRIDGE_URL / WA_BRIDGE_SECRET are not set on the Worker.
               </p>
             )}
           </div>
@@ -1944,9 +1948,9 @@ function WhatsAppLink() {
       {state.kind === "connected" && <WhatsAppTestSend />}
 
       <div className="mt-4 rounded border border-slate-200 bg-white p-4">
-        <div className="text-sm font-medium text-slate-900">重新连结</div>
+        <div className="text-sm font-medium text-slate-900">Reconnect</div>
         <p className="mt-1 text-xs text-slate-500">
-          会中断目前的连线并要求重新扫码。手机不在手边就先不要按。
+          This disconnects WhatsApp and needs a new QR scan. Do not press it unless you have the phone with you.
         </p>
 
         {!confirming ? (
@@ -1955,23 +1959,23 @@ function WhatsAppLink() {
             disabled={busy}
             className="mt-3 inline-flex items-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> 重新连结
+            <RefreshCw className="h-3.5 w-3.5" /> Reconnect
           </button>
         ) : (
           <div className="mt-3 flex items-center gap-2">
-            <span className="text-sm text-rose-700">确定要断线并重新扫码？</span>
+            <span className="text-sm text-rose-700">Disconnect and scan again?</span>
             <button
               onClick={reconnect}
               disabled={busy}
               className="rounded bg-rose-600 px-3 py-1.5 text-sm text-white hover:bg-rose-700 disabled:opacity-50"
             >
-              {busy ? "处理中…" : "确定，断线重扫"}
+              {busy ? "Working…" : "Yes, disconnect and rescan"}
             </button>
             <button
               onClick={() => setConfirming(false)}
               className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
             >
-              取消
+              Cancel
             </button>
           </div>
         )}
@@ -1998,21 +2002,21 @@ function Activity({ activities }) {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">团队活动</h1>
-        <p className="text-sm text-slate-500">谁做了什么，最新在上。仅 admin 可见。</p>
+        <h1 className="text-lg font-semibold">Team activity</h1>
+        <p className="text-sm text-slate-500">Who did what, newest first. Admin only.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <select value={actor} onChange={(e) => setActor(e.target.value)} className={cx(inputCls, "w-auto")}>
-          <option value="all">全部成员</option>
+          <option value="all">All members</option>
           {actors.map((a) => <option key={a}>{a}</option>)}
         </select>
         <select value={action} onChange={(e) => setAction(e.target.value)} className={cx(inputCls, "w-auto")}>
-          <option value="all">全部动作</option>
+          <option value="all">All actions</option>
           {actions.map((a) => <option key={a}>{a}</option>)}
         </select>
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, "w-auto")} />
-        {date && <Btn variant="ghost" onClick={() => setDate("")}>清除日期</Btn>}
-        <span className="ml-auto self-center font-mono text-xs text-slate-400">{rows.length} 条</span>
+        {date && <Btn variant="ghost" onClick={() => setDate("")}>Clear date</Btn>}
+        <span className="ml-auto self-center font-mono text-xs text-slate-400">{rows.length} entries</span>
       </div>
 
       <ol className="rounded border border-slate-200 bg-white">
@@ -2026,7 +2030,7 @@ function Activity({ activities }) {
           </li>
         ))}
         {rows.length === 0 && (
-          <li className="p-10 text-center text-sm text-slate-500">目前没有符合条件的纪录。</li>
+          <li className="p-10 text-center text-sm text-slate-500">No matching records.</li>
         )}
       </ol>
     </div>
@@ -2037,9 +2041,9 @@ function Blocked() {
   return (
     <div className="rounded border border-amber-200 bg-amber-50 p-8 text-center">
       <AlertTriangle className="mx-auto mb-2 h-6 w-6 text-amber-600" />
-      <div className="font-medium text-amber-900">这一页只有 admin 可以开启</div>
+      <div className="font-medium text-amber-900">Only admins can open this page</div>
       <p className="mt-1 text-sm text-amber-800">
-        你目前的角色是 staff。要开这一页，请管理员把 users 表里你的 role 改成 admin，再重新整理。
+        Your role is staff. To open this page, ask an administrator to change your role to admin in the users table, then refresh.
       </p>
     </div>
   );
@@ -2072,7 +2076,7 @@ function MachinePicker({ machines, machineId, onPick }) {
           className={inputCls}
         />
         <p className="mt-1 text-[11px] text-amber-700">
-          机器清单还是空的。到「机器清单」页建好之后，这里就变成选单。
+          The machine list is empty. Once you add machines on the “Machine list” page, this becomes a dropdown.
         </p>
       </>
     );
@@ -2089,25 +2093,25 @@ function MachinePicker({ machines, machineId, onPick }) {
         }}
         className={inputCls}
       >
-        <option value="">— 未选择 —</option>
-        {!known && current && <option value="__other__">{current}（不在清单里）</option>}
+        <option value="">— Not selected —</option>
+        {!known && current && <option value="__other__">{current} (not in the list)</option>}
         {machines.map((m) => (
           <option key={m.id} value={m.machineId}>
             {m.machineId} · {m.locationName}
-            {m.status !== "active" ? `（${MACHINE_STATUS_LABEL[m.status]}）` : ""}
+            {m.status !== "active" ? ` (${MACHINE_STATUS_LABEL[m.status]})` : ""}
           </option>
         ))}
       </select>
       {!known && current && (
         <p className="mt-1 text-[11px] text-amber-700">
-          这串机号不在清单里。可能是打错的，或那台还没建进去。
+          This machine ID is not in the list. It may be a typo, or the machine has not been added yet.
         </p>
       )}
     </>
   );
 }
 
-const MACHINE_STATUS_LABEL = { active: "营运中", paused: "暂停", retired: "已撤机" };
+const MACHINE_STATUS_LABEL = { active: "Active", paused: "Paused", retired: "Removed" };
 const MACHINE_STATUSES = ["active", "paused", "retired"];
 
 /**
@@ -2142,7 +2146,7 @@ function Machines({ machines, reload, setToast }) {
       setReport({ saved: data.saved, errors: data.errors || [], duplicates: data.duplicates || [] });
       if (data.saved) {
         setPaste("");
-        setToast(`已建立 / 更新 ${data.saved} 台`);
+        setToast(`${data.saved} machines added / updated`);
       }
       await reload();
     } catch (e) {
@@ -2159,7 +2163,7 @@ function Machines({ machines, reload, setToast }) {
       await call("/api/machines", { method: "POST", body: JSON.stringify({ machine }) });
       setDraft(null);
       await reload();
-      setToast("已保存");
+      setToast("Saved");
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -2168,12 +2172,12 @@ function Machines({ machines, reload, setToast }) {
   };
 
   const remove = async (m) => {
-    if (!window.confirm(`删掉 ${m.machineId}（${m.locationName}）？\n\n旧个案上的机号不会跟着改，只是之后选不到这一台。\n如果只是暂时不用，把状态改成「已撤机」比较好。`)) return;
+    if (!window.confirm(`Delete ${m.machineId} (${m.locationName})?\n\nOld cases keep this machine ID, but you can no longer select it.\nIf it is only out of use for now, set its status to “Removed” instead.`)) return;
     setBusy("delete");
     try {
       await call(`/api/machines/${encodeURIComponent(m.id)}`, { method: "DELETE" });
       await reload();
-      setToast("已删除");
+      setToast("Deleted");
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -2186,13 +2190,13 @@ function Machines({ machines, reload, setToast }) {
       <section className="rounded border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">机器清单</h2>
+            <h2 className="text-sm font-semibold">Machine list</h2>
             <p className="text-xs text-slate-500">
-              {machines.length} 台 · 顾客页的 Machine ID 从这里来，选了机号就自动带出地点
+              {machines.length} machines · The Machine ID on the customer page comes from here and fills in the location automatically
             </p>
           </div>
           <Btn className="ml-auto" onClick={() => setDraft({ machineId: "", locationName: "", aliases: "", area: "", status: "active", notes: "" })}>
-            <Plus className="mr-1 inline h-4 w-4" />新增一台
+            <Plus className="mr-1 inline h-4 w-4" />Add machine
           </Btn>
         </div>
 
@@ -2204,7 +2208,7 @@ function Machines({ machines, reload, setToast }) {
 
         {machines.length === 0 && !draft && (
           <div className="px-4 py-8 text-center text-sm text-slate-500">
-            还没有任何机器。用下面的「贴上汇入」一次把 35 台建好最快。
+            No machines yet. The quickest way is “Paste to import” below, which adds them all at once.
           </div>
         )}
 
@@ -2214,9 +2218,9 @@ function Machines({ machines, reload, setToast }) {
               <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-3 py-2">Machine ID</th>
-                  <th className="px-3 py-2">点位</th>
-                  <th className="px-3 py-2">别名</th>
-                  <th className="px-3 py-2">状态</th>
+                  <th className="px-3 py-2">Location</th>
+                  <th className="px-3 py-2">Aliases</th>
+                  <th className="px-3 py-2">Status</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
@@ -2226,7 +2230,7 @@ function Machines({ machines, reload, setToast }) {
                     <td className="px-3 py-2 font-mono text-xs">{m.machineId}</td>
                     <td className="px-3 py-2">{m.locationName}</td>
                     <td className="px-3 py-2 text-xs text-slate-500">
-                      {m.aliases ? m.aliases.split("\n").filter(Boolean).join("、") : <span className="text-slate-300">—</span>}
+                      {m.aliases ? m.aliases.split("\n").filter(Boolean).join(", ") : <span className="text-slate-300">—</span>}
                     </td>
                     <td className="px-3 py-2">
                       <Pill tone={m.status === "active" ? "green" : m.status === "paused" ? "amber" : "slate"}>
@@ -2252,29 +2256,29 @@ function Machines({ machines, reload, setToast }) {
       {draft && (
         <section className="rounded border border-teal-300 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
-            <h2 className="text-sm font-semibold">{draft.id ? "改这一台" : "新增一台"}</h2>
+            <h2 className="text-sm font-semibold">{draft.id ? "Edit machine" : "Add machine"}</h2>
           </div>
           <div className="grid gap-3 p-4 sm:grid-cols-2">
-            <Field label="Machine ID（萤幕左边那串）">
+            <Field label="Machine ID (on the left of the screen)">
               <input value={draft.machineId} onChange={(e) => setDraft({ ...draft, machineId: e.target.value })} className={inputCls} />
             </Field>
-            <Field label="点位全名">
+            <Field label="Full location name">
               <input value={draft.locationName} onChange={(e) => setDraft({ ...draft, locationName: e.target.value })} className={inputCls} />
             </Field>
-            <Field label="别名（一行一个）">
+            <Field label="Aliases (one per line)">
               <textarea
                 rows={3}
                 value={draft.aliases}
                 onChange={(e) => setDraft({ ...draft, aliases: e.target.value })}
-                placeholder={"selayang\n医院那台"}
+                placeholder={"selayang\nhospital"}
                 className={inputCls}
               />
             </Field>
             <div className="space-y-3">
-              <Field label="分区（可留空）">
+              <Field label="Area (optional)">
                 <input value={draft.area} onChange={(e) => setDraft({ ...draft, area: e.target.value })} className={inputCls} />
               </Field>
-              <Field label="状态">
+              <Field label="Status">
                 <select value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} className={inputCls}>
                   {MACHINE_STATUSES.map((v) => <option key={v} value={v}>{MACHINE_STATUS_LABEL[v]}</option>)}
                 </select>
@@ -2282,9 +2286,9 @@ function Machines({ machines, reload, setToast }) {
             </div>
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 px-4 py-3">
-            <Btn onClick={() => setDraft(null)}>取消</Btn>
+            <Btn onClick={() => setDraft(null)}>Cancel</Btn>
             <Btn variant="primary" disabled={busy === "save" || !draft.machineId.trim() || !draft.locationName.trim()} onClick={() => save(draft)}>
-              {busy === "save" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />保存中…</> : "保存"}
+              {busy === "save" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Saving…</> : "Save"}
             </Btn>
           </div>
         </section>
@@ -2292,9 +2296,9 @@ function Machines({ machines, reload, setToast }) {
 
       <section className="rounded border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-semibold">贴上汇入</h2>
+          <h2 className="text-sm font-semibold">Paste to import</h2>
           <p className="text-xs text-slate-500">
-            一行一台，点位跟机号用逗号或定位分开。顺序哪个在前都行 —— 有数字、没空白的那一栏当作机号。
+            One machine per line, with location and machine ID separated by a comma or tab, in either order. The column with digits and no spaces is taken as the machine ID.
           </p>
         </div>
         <div className="space-y-3 p-4">
@@ -2306,26 +2310,26 @@ function Machines({ machines, reload, setToast }) {
             className={cx(inputCls, "font-mono text-xs")}
           />
           <Btn variant="primary" onClick={doImport} disabled={busy === "import" || !paste.trim()}>
-            {busy === "import" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />汇入中…</> : "汇入"}
+            {busy === "import" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Importing…</> : "Import"}
           </Btn>
           <p className="text-xs text-slate-500">
-            机号一样的会覆盖原本那一台，不会变成两笔。可以先贴几行试试看。
+            The same machine ID overwrites the existing one, so there are no duplicates. You can try a few lines first.
           </p>
 
           {report && (
             <div className="space-y-2 rounded bg-slate-50 p-3 text-sm">
-              <div className="font-medium text-slate-800">建立 / 更新了 {report.saved} 台。</div>
+              <div className="font-medium text-slate-800">{report.saved} machines added / updated.</div>
               {report.duplicates.length > 0 && (
                 <div className="text-amber-800">
-                  贴上的内容里有重复机号（后面的覆盖前面的）：{report.duplicates.join("、")}
+                  Duplicate machine IDs in the pasted text (the later one is used): {report.duplicates.join(", ")}
                 </div>
               )}
               {report.errors.length > 0 && (
                 <div className="space-y-1 text-red-700">
-                  <div>这几行没读懂，没有汇入：</div>
+                  <div>These lines were not understood and were not imported:</div>
                   {report.errors.map((e, i) => (
                     <div key={i} className="font-mono text-xs">
-                      {e.line ? `第 ${e.line} 行：` : ""}{e.text} — {e.reason}
+                      {e.line ? `Line ${e.line}: ` : ""}{e.text} — {e.reason}
                     </div>
                   ))}
                 </div>
@@ -2358,7 +2362,7 @@ function Playbook({ setToast }) {
     try {
       const res = await fetch("/api/playbook", { cache: "no-store" });
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || "读取失败");
+      if (!data.ok) throw new Error(data.error || "Could not load");
       setScenarios(data.scenarios);
       setMeta({
         source: data.source,
@@ -2367,7 +2371,7 @@ function Playbook({ setToast }) {
         added: data.addedFromDefaults || [],
       });
     } catch (e) {
-      setErr("读不到剧本：" + e.message);
+      setErr("Could not load the playbook: " + e.message);
     }
   }, []);
 
@@ -2380,7 +2384,7 @@ function Playbook({ setToast }) {
 
   const add = () => {
     const id = `custom_${Date.now().toString(36)}`;
-    setScenarios((list) => [...list, { id, label: "新情境", when: "", reply: "", next: "", escalate: false }]);
+    setScenarios((list) => [...list, { id, label: "New scenario", when: "", reply: "", next: "", escalate: false }]);
     setOpenId(id);
   };
 
@@ -2398,11 +2402,11 @@ function Playbook({ setToast }) {
         }),
       });
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error === "conflict" ? "有人刚改过，先重新载入" : data.error);
+      if (!data.ok) throw new Error(data.error === "conflict" ? "Someone just changed this. Reload first" : data.error);
       setMeta((m) => ({ ...m, updatedAt: data.updatedAt, source: "stored", added: [] }));
-      setToast("剧本已保存");
+      setToast("Playbook saved");
     } catch (e) {
-      setErr("保存失败：" + e.message);
+      setErr("Save failed: " + e.message);
     } finally {
       setSaving(false);
     }
@@ -2411,7 +2415,7 @@ function Playbook({ setToast }) {
   if (!scenarios) {
     return (
       <div className="rounded border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        {err || "载入中…"}
+        {err || "Loading…"}
       </div>
     );
   }
@@ -2421,17 +2425,17 @@ function Playbook({ setToast }) {
       <section className="rounded border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">回覆剧本</h2>
+            <h2 className="text-sm font-semibold">Reply playbook</h2>
             <p className="text-xs text-slate-500">
-              {scenarios.length} 条情境 · {meta.source === "stored" ? "已改过" : "目前用的是预设"}
-              {meta.updatedBy ? ` · 上次由 ${meta.updatedBy} 改` : ""}
+              {scenarios.length} scenarios · {meta.source === "stored" ? "customised" : "using the defaults"}
+              {meta.updatedBy ? ` · last changed by ${meta.updatedBy}` : ""}
             </p>
           </div>
           <div className="ml-auto flex gap-2">
-            <Btn onClick={load}><RefreshCw className="mr-1 inline h-4 w-4" />重新载入</Btn>
-            <Btn onClick={add}><Plus className="mr-1 inline h-4 w-4" />新增情境</Btn>
+            <Btn onClick={load}><RefreshCw className="mr-1 inline h-4 w-4" />Reload</Btn>
+            <Btn onClick={add}><Plus className="mr-1 inline h-4 w-4" />Add scenario</Btn>
             <Btn variant="primary" onClick={save} disabled={saving}>
-              {saving ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />保存中…</> : "保存"}
+              {saving ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Saving…</> : "Save"}
             </Btn>
           </div>
         </div>
@@ -2444,7 +2448,7 @@ function Playbook({ setToast }) {
 
         {meta.added.length > 0 && (
           <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-            这次多了 {meta.added.length} 条新的预设情境（{meta.added.join("、")}）。看过之后按保存就会留下来。
+            {meta.added.length} new default scenarios were added ({meta.added.join(", ")}). Review them, then press Save to keep them.
           </div>
         )}
 
@@ -2458,22 +2462,22 @@ function Playbook({ setToast }) {
               >
                 {openId === s.id ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                 <span className="text-sm font-medium">{s.label || s.id}</span>
-                {s.escalate && <Pill tone="red">转真人</Pill>}
+                {s.escalate && <Pill tone="red">Hand to staff</Pill>}
                 <span className="ml-auto font-mono text-xs text-slate-400">{s.id}</span>
               </button>
 
               {openId === s.id && (
                 <div className="mt-3 space-y-3 pl-6">
-                  <Field label="名字">
+                  <Field label="Name">
                     <input value={s.label || ""} onChange={(e) => patch(s.id, { label: e.target.value })} className={inputCls} />
                   </Field>
-                  <Field label="什么时候用这一条">
+                  <Field label="When to use this">
                     <textarea rows={2} value={s.when || ""} onChange={(e) => patch(s.id, { when: e.target.value })} className={inputCls} />
                   </Field>
-                  <Field label="回覆范本（AI 模仿语气，不照抄）">
+                  <Field label="Reply example (AI copies the tone, not the words)">
                     <textarea rows={4} value={s.reply || ""} onChange={(e) => patch(s.id, { reply: e.target.value })} className={inputCls} />
                   </Field>
-                  <Field label="下一步">
+                  <Field label="Next step">
                     <textarea rows={2} value={s.next || ""} onChange={(e) => patch(s.id, { next: e.target.value })} className={inputCls} />
                   </Field>
                   <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -2482,10 +2486,10 @@ function Playbook({ setToast }) {
                       checked={Boolean(s.escalate)}
                       onChange={(e) => patch(s.id, { escalate: e.target.checked })}
                     />
-                    这一条要转真人（勾了就不会呼叫 AI）
+                    Hand this one to staff (if ticked, AI is not called)
                   </label>
                   <Btn variant="danger" onClick={() => remove(s.id)}>
-                    <Trash2 className="mr-1 inline h-4 w-4" />删掉这一条
+                    <Trash2 className="mr-1 inline h-4 w-4" />Delete this scenario
                   </Btn>
                 </div>
               )}
@@ -2525,7 +2529,7 @@ function PlaybookTest() {
       const data = await res.json();
       if (!data.ok) {
         if (data.error === "ai_not_configured") {
-          throw new Error("Worker 还没设 ANTHROPIC_API_KEY，草稿功能是关着的。分诊不受影响。");
+          throw new Error("ANTHROPIC_API_KEY is not set on the Worker, so drafts are off. Triage still works.");
         }
         throw new Error(data.detail || data.error);
       }
@@ -2540,17 +2544,17 @@ function PlaybookTest() {
   return (
     <section className="rounded border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-3">
-        <h2 className="text-sm font-semibold">试一则讯息</h2>
-        <p className="text-xs text-slate-500">不写进任何资料，也不会送出去。改完剧本可以马上试。</p>
+        <h2 className="text-sm font-semibold">Try a message</h2>
+        <p className="text-xs text-slate-500">Nothing is saved or sent. You can test right after editing the playbook.</p>
       </div>
       <div className="space-y-3 p-4">
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className={inputCls} />
         <div className="flex gap-2">
           <Btn onClick={() => run("triage")} disabled={Boolean(busy) || !text.trim()}>
-            {busy === "triage" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />判断中…</> : "分诊（不呼叫 AI）"}
+            {busy === "triage" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Checking…</> : "Triage (no AI call)"}
           </Btn>
           <Btn variant="primary" onClick={() => run("draft")} disabled={Boolean(busy) || !text.trim()}>
-            {busy === "draft" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />产生中…</> : "产草稿"}
+            {busy === "draft" ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Generating…</> : "Create draft"}
           </Btn>
         </div>
 
@@ -2564,19 +2568,19 @@ function PlaybookTest() {
           <div className="space-y-3 rounded bg-slate-50 p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Pill tone={out.escalate ? "red" : "teal"}>
-                {out.escalate ? "转真人" : out.scenario || "没有对上特定情境"}
+                {out.escalate ? "Hand to staff" : out.scenario || "No specific scenario matched"}
               </Pill>
-              {out.matched && <span className="font-mono text-xs text-slate-500">命中：{out.matched}</span>}
-              {out.afterHours && <Pill tone="amber">非工作时间</Pill>}
+              {out.matched && <span className="font-mono text-xs text-slate-500">Matched: {out.matched}</span>}
+              {out.afterHours && <Pill tone="amber">Outside working hours</Pill>}
             </div>
 
             {out.missing?.length > 0 && (
-              <div className="text-slate-700">还缺：{out.missing.join("、")}</div>
+              <div className="text-slate-700">Still missing: {out.missing.join(", ")}</div>
             )}
 
             {out.extracted && Object.keys(out.extracted).length > 0 && (
               <div className="text-slate-700">
-                读到：{Object.entries(out.extracted).map(([k, v]) => `${k}=${v}`).join("、")}
+                Read: {Object.entries(out.extracted).map(([k, v]) => `${k}=${v}`).join(", ")}
               </div>
             )}
 
@@ -2587,7 +2591,7 @@ function PlaybookTest() {
             )}
 
             {out.escalate && out.mode === "draft" && (
-              <div className="text-red-700">这一则不会呼叫 AI，直接交给真人。</div>
+              <div className="text-red-700">AI is not called for this message. It goes straight to staff.</div>
             )}
 
             {out.summary && (
@@ -2611,12 +2615,12 @@ function AiAssistant({ apps, setApps, customers, logActivity, addTimelineNote, s
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold">AI 助理</h1>
-        <p className="text-sm text-slate-500">知识与规矩、快速测试、草稿审核。</p>
+        <h1 className="text-lg font-semibold">AI assistant</h1>
+        <p className="text-sm text-slate-500">Knowledge and rules, quick test, draft review.</p>
       </div>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-700">知识与规矩</h2>
+        <h2 className="text-sm font-semibold text-slate-700">Knowledge and rules</h2>
         <div className="grid gap-3 lg:grid-cols-2">
           {AI_BLOCKS.map((b) => (
             <KnowledgeBlock
@@ -2625,8 +2629,8 @@ function AiAssistant({ apps, setApps, customers, logActivity, addTimelineNote, s
               value={ai[b.key]}
               onSave={(v) => {
                 setAi({ [b.key]: v });
-                logActivity("改 AI 设定", b.label, "更新内容并保存");
-                setToast(`已保存「${b.label}」，测试立刻生效`);
+                logActivity("AI settings changed", b.label, "Content updated and saved");
+                setToast(`“${b.label}” saved. Tests use it right away`);
               }}
             />
           ))}
@@ -2664,15 +2668,15 @@ function KnowledgeBlock({ label, value, onSave }) {
             onClick={() => setEditing(true)}
             className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-600 hover:bg-slate-100"
           >
-            <Pencil className="h-3 w-3" /> 编辑
+            <Pencil className="h-3 w-3" /> Edit
           </button>
         ) : (
           <div className="ml-auto flex gap-1">
             <Btn variant="ghost" onClick={() => { setDraft(value); setEditing(false); }} className="px-2 py-1 text-xs">
-              取消
+              Cancel
             </Btn>
             <Btn variant="primary" className="px-2 py-1 text-xs" onClick={() => { onSave(draft); setEditing(false); }}>
-              <Check className="mr-1 inline h-3 w-3" />保存
+              <Check className="mr-1 inline h-3 w-3" />Save
             </Btn>
           </div>
         )}
@@ -2686,7 +2690,7 @@ function KnowledgeBlock({ label, value, onSave }) {
         />
       ) : (
         <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap p-3 font-sans text-xs leading-relaxed text-slate-600">
-          {value || "（空白）"}
+          {value || "(empty)"}
         </pre>
       )}
     </div>
@@ -2706,13 +2710,13 @@ function TestAi({ ai }) {
     try {
       const guard = checkEscalation(msg);
       if (guard.hit && guard.kind === "human") {
-        setOut(`【规则先拦下】命中「${guard.rule.label}」（关键字：${guard.matched}），实际运作时不会呼叫 AI，直接转真人。`);
+        setOut(`[Stopped by rule] Matched “${guard.rule.label}” (keyword: ${guard.matched}). In real use AI is not called and it goes straight to staff.`);
         return;
       }
       const text = await callClaude(buildSystem(ai, null), msg);
       setOut(text);
     } catch (e) {
-      setErr("AI 没有回应，稍后再试一次。（" + e.message + "）");
+      setErr("AI did not respond. Try again later. (" + e.message + ")");
     } finally {
       setBusy(false);
     }
@@ -2722,18 +2726,18 @@ function TestAi({ ai }) {
     <section className="rounded border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-3">
         <h2 className="text-sm font-semibold">Test AI</h2>
-        <p className="text-xs text-slate-500">这里不写进任何资料。改规则 → 保存 → 马上再测一次。</p>
+        <p className="text-xs text-slate-500">Nothing is saved here. Edit rules → Save → test again right away.</p>
       </div>
       <div className="space-y-3 p-4">
         <textarea
           value={msg}
           onChange={(e) => setMsg(e.target.value)}
           rows={2}
-          placeholder="输入一句假的顾客讯息…"
+          placeholder="Type a sample customer message…"
           className={inputCls}
         />
         <Btn variant="primary" onClick={run} disabled={busy || !msg.trim()}>
-          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />测试中…</> : "测试"}
+          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Testing…</> : "Test"}
         </Btn>
         {err && (
           <div className="flex gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -2784,7 +2788,7 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
       setState({ kind: "draft", text });
       setEdit(text);
     } catch (e) {
-      setErr("产生草稿失败，稍后再试一次。（" + e.message + "）");
+      setErr("Could not create a draft. Try again later. (" + e.message + ")");
     } finally {
       setBusy(false);
     }
@@ -2792,9 +2796,9 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
 
   const record = (key, label, finalText) => {
     setAi({ draftStats: { ...stats, [key]: (stats[key] || 0) + 1 } });
-    if (cust && finalText) addTimelineNote(cust.id, `AI 草稿（${label}）：${finalText}`);
-    logActivity("改 AI 设定", cust?.name || "草稿审核", `草稿${label}`);
-    setToast(`已记录：${label}`);
+    if (cust && finalText) addTimelineNote(cust.id, `AI draft (${label}): ${finalText}`);
+    logActivity("AI settings changed", cust?.name || "Draft review", `Draft: ${label}`);
+    setToast(`Recorded: ${label}`);
     setState(null);
     setMsg("");
   };
@@ -2803,22 +2807,22 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
         <div>
-          <h2 className="text-sm font-semibold">草稿审核</h2>
-          <p className="text-xs text-slate-500">AI 只产草稿，预设不发送，等你决定。</p>
+          <h2 className="text-sm font-semibold">Draft review</h2>
+          <p className="text-xs text-slate-500">AI only writes drafts. Nothing is sent until you decide.</p>
         </div>
         <div className="ml-auto text-right">
           <div className="font-mono text-lg font-semibold tabular-nums">{rate}%</div>
           <div className="text-[11px] text-slate-500">
-            采纳率 · 照用 {stats.used} / 修改 {stats.edited} / 不用 {stats.rejected}
+            Usage · as is {stats.used} / edited {stats.edited} / rejected {stats.rejected}
           </div>
         </div>
       </div>
 
       <div className="space-y-3 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="选一位顾客">
+          <Field label="Choose a customer">
             <select value={custId} onChange={(e) => setCustId(e.target.value)} className={inputCls}>
-              <option value="">— 未选择 —</option>
+              <option value="">— Not selected —</option>
               {customers.slice(0, 300).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name || c.whatsapp} · {STAGE_MAP[c.stage]?.label}
@@ -2826,12 +2830,12 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
               ))}
             </select>
           </Field>
-          <Field label="顾客讯息">
-            <input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="例：dah bayar tapi tak keluar" className={inputCls} />
+          <Field label="Customer message">
+            <input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. dah bayar tapi tak keluar" className={inputCls} />
           </Field>
         </div>
         <Btn variant="primary" onClick={generate} disabled={busy || !msg.trim()}>
-          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />产生中…</> : "产生草稿"}
+          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Generating…</> : "Create draft"}
         </Btn>
 
         {err && (
@@ -2843,10 +2847,10 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
         {state?.kind === "human" && (
           <div className="rounded border-2 border-red-300 bg-red-50 p-4">
             <div className="flex items-center gap-2 font-semibold text-red-700">
-              <ShieldAlert className="h-5 w-5" />需转真人
+              <ShieldAlert className="h-5 w-5" />Needs staff
             </div>
             <p className="mt-1 text-sm text-red-800">
-              命中「{state.rule.label}」（关键字：{state.matched}）。没有呼叫 AI，请由真人接手。
+              Matched “{state.rule.label}” (keyword: {state.matched}). AI was not called. Staff should take over.
             </p>
           </div>
         )}
@@ -2855,7 +2859,7 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
           <div className="rounded border border-slate-200 bg-slate-50 p-4">
             {state.forcedUnknown && (
               <div className="mb-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900">
-                产品知识里没有这题（关键字：{state.matched}）。AI 不猜，改回固定说法并标记转真人。
+                Product knowledge does not cover this (keyword: {state.matched}). AI does not guess: it gives the fixed reply and flags the case for staff.
               </div>
             )}
             {editing ? (
@@ -2866,16 +2870,16 @@ function DraftReview({ ai, customers, setAi, logActivity, addTimelineNote, setTo
             <div className="mt-3 flex flex-wrap gap-2">
               {!editing ? (
                 <>
-                  <Btn variant="primary" onClick={() => record("used", "照用", state.text)}>照用</Btn>
-                  <Btn onClick={() => setEditing(true)}>修改后用</Btn>
-                  <Btn variant="danger" onClick={() => record("rejected", "不采用", "")}>不采用</Btn>
+                  <Btn variant="primary" onClick={() => record("used", "Use as is", state.text)}>Use as is</Btn>
+                  <Btn onClick={() => setEditing(true)}>Edit, then use</Btn>
+                  <Btn variant="danger" onClick={() => record("rejected", "Reject", "")}>Reject</Btn>
                 </>
               ) : (
                 <>
-                  <Btn variant="primary" disabled={!edit.trim()} onClick={() => record("edited", "修改后送出", edit.trim())}>
-                    送出修改版
+                  <Btn variant="primary" disabled={!edit.trim()} onClick={() => record("edited", "Sent after editing", edit.trim())}>
+                    Send edited version
                   </Btn>
-                  <Btn variant="ghost" onClick={() => setEditing(false)}>取消修改</Btn>
+                  <Btn variant="ghost" onClick={() => setEditing(false)}>Cancel edit</Btn>
                 </>
               )}
             </div>
@@ -2896,8 +2900,8 @@ function Automation({ apps, setApps, customers, logActivity, pushRun, setToast }
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold">自动化与测试</h1>
-        <p className="text-sm text-slate-500">总开关、对话流程、关键字规则、测试台。</p>
+        <h1 className="text-lg font-semibold">Automation & testing</h1>
+        <p className="text-sm text-slate-500">Master switch, conversation flows, keyword rules, test bench.</p>
       </div>
 
       {/* 第一区 总开关 */}
@@ -2909,31 +2913,31 @@ function Automation({ apps, setApps, customers, logActivity, pushRun, setToast }
       >
         <div className="flex flex-wrap items-center gap-3">
           <div>
-            <div className="text-sm font-semibold">自动发送总开关</div>
+            <div className="text-sm font-semibold">Auto-send master switch</div>
             <div className="text-xs text-slate-600">
-              {au.masterEnabled ? "已开启：符合条件的讯息会真的送出。" : "目前为影子模式：所有规则照样比对并记录，但不会真的送出任何讯息。"}
+              {au.masterEnabled ? "On: matching messages are really sent." : "Shadow mode: all rules are still matched and logged, but no message is sent."}
             </div>
           </div>
           <button
             onClick={() => {
               const next = !au.masterEnabled;
               setAu({ masterEnabled: next });
-              logActivity("启停自动化规则", "总开关", next ? "开启自动发送" : "关闭自动发送，回到影子模式");
-              setToast(next ? "自动发送已开启" : "已切回影子模式");
+              logActivity("Automation switched", "Master switch", next ? "Turn on auto-send" : "Auto-send off, back to shadow mode");
+              setToast(next ? "Auto-send is on" : "Back to shadow mode");
             }}
             className={cx(
               "ml-auto rounded px-4 py-2 text-sm font-medium text-white",
               au.masterEnabled ? "bg-emerald-600 hover:bg-emerald-700" : "bg-slate-600 hover:bg-slate-700"
             )}
           >
-            {au.masterEnabled ? "关闭自动发送" : "开启自动发送"}
+            {au.masterEnabled ? "Turn off auto-send" : "Turn on auto-send"}
           </button>
         </div>
       </section>
 
       {/* 第二区 Flow */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-700">对话流程 Flow</h2>
+        <h2 className="text-sm font-semibold text-slate-700">Conversation flows</h2>
         {au.flows.map((f) => (
           <FlowEditor
             key={f.id}
@@ -2975,18 +2979,18 @@ function FlowEditor({ flow, onChange, logActivity, setToast }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
         <span className="text-sm font-medium">{flow.name}</span>
         <Pill tone={flow.status === "enabled" ? "green" : "slate"}>
-          {flow.status === "enabled" ? "启用中" : "草稿"}
+          {flow.status === "enabled" ? "Active" : "Draft"}
         </Pill>
-        {dirty && <span className="text-xs text-amber-700">已改，尚未启用</span>}
+        {dirty && <span className="text-xs text-amber-700">Changed, not active yet</span>}
         <div className="ml-auto flex gap-2">
           {flow.status === "enabled" ? (
             <Btn
               onClick={() => {
                 onChange({ ...flow, status: "draft" });
-                logActivity("启停自动化规则", flow.name, "改回草稿，停止执行");
+                logActivity("Automation switched", flow.name, "Set back to draft, stopped");
               }}
             >
-              停用
+              Disable
             </Btn>
           ) : (
             <Btn
@@ -2994,11 +2998,11 @@ function FlowEditor({ flow, onChange, logActivity, setToast }) {
               onClick={() => {
                 onChange({ ...flow, status: "enabled" });
                 setDirty(false);
-                logActivity("启停自动化规则", flow.name, "启用流程");
-                setToast(`「${flow.name}」已启用`);
+                logActivity("Automation switched", flow.name, "Flow enabled");
+                setToast(`“${flow.name}” enabled`);
               }}
             >
-              启用
+              Enable
             </Btn>
           )}
         </div>
@@ -3027,13 +3031,13 @@ function FlowEditor({ flow, onChange, logActivity, setToast }) {
               )}
               {open && (
                 <div className="mt-2 space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
-                  <Field label="步骤名称">
+                  <Field label="Step name">
                     <input value={s.title} onChange={(e) => patchStep(s.id, { title: e.target.value })} className={inputCls} />
                   </Field>
-                  <Field label="文案">
+                  <Field label="Text">
                     <textarea value={s.message} onChange={(e) => patchStep(s.id, { message: e.target.value })} rows={3} className={inputCls} />
                   </Field>
-                  <Field label="选项（一行一个）">
+                  <Field label="Options (one per line)">
                     <textarea
                       value={(s.options || []).join("\n")}
                       onChange={(e) => patchStep(s.id, { options: e.target.value.split("\n").filter(Boolean) })}
@@ -3060,7 +3064,7 @@ function KeywordRules({ au, setAu, logActivity, setToast }) {
   const addRule = () => {
     const r = {
       id: uid(),
-      name: "新规则",
+      name: "New rule",
       keywords: [],
       reply: "",
       enabled: false,
@@ -3071,15 +3075,15 @@ function KeywordRules({ au, setAu, logActivity, setToast }) {
     };
     setAu({ keywordRules: [...au.keywordRules, r] });
     setOpenId(r.id);
-    logActivity("启停自动化规则", "关键字规则", "新增一条规则");
+    logActivity("Automation switched", "Keyword rules", "Rule added");
   };
 
   return (
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-        <h2 className="text-sm font-semibold">关键字自动回覆规则</h2>
+        <h2 className="text-sm font-semibold">Keyword auto-reply rules</h2>
         <Btn className="ml-auto" onClick={addRule}>
-          <Plus className="mr-1 inline h-4 w-4" />新增规则
+          <Plus className="mr-1 inline h-4 w-4" />Add rule
         </Btn>
       </div>
       <ul className="divide-y divide-slate-100">
@@ -3095,56 +3099,56 @@ function KeywordRules({ au, setAu, logActivity, setToast }) {
                 ))}
               </div>
               <span className="font-mono text-[11px] text-slate-400">
-                延迟 {r.delayMinutes} 分 · 每日上限 {r.dailyCap} · 最后执行 {r.lastRunAt ? fmtTime(r.lastRunAt) : "—"}
+                Delay {r.delayMinutes} min · Daily limit {r.dailyCap} · Last run {r.lastRunAt ? fmtTime(r.lastRunAt) : "—"}
               </span>
               <button
                 onClick={() => {
                   patch(r.id, { enabled: !r.enabled });
-                  logActivity("启停自动化规则", r.name, r.enabled ? "停用" : "启用");
+                  logActivity("Automation switched", r.name, r.enabled ? "Disable" : "Enable");
                 }}
                 className={cx(
                   "ml-auto rounded px-3 py-1 text-xs font-medium",
                   r.enabled ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"
                 )}
               >
-                {r.enabled ? "已启用" : "已停用"}
+                {r.enabled ? "Enabled" : "Disabled"}
               </button>
             </div>
             {!au.masterEnabled && r.enabled && (
-              <p className="mt-1 text-xs text-slate-500">总开关关着，这条只会比对与记录，不会送出。</p>
+              <p className="mt-1 text-xs text-slate-500">The master switch is off, so this rule only matches and logs. Nothing is sent.</p>
             )}
             {openId === r.id && (
               <div className="mt-3 space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
-                <Field label="规则名称">
+                <Field label="Rule name">
                   <input value={r.name} onChange={(e) => patch(r.id, { name: e.target.value })} className={inputCls} />
                 </Field>
-                <Field label="关键字（逗号分隔）">
+                <Field label="Keywords (comma separated)">
                   <input
                     value={r.keywords.join(", ")}
                     onChange={(e) => patch(r.id, { keywords: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })}
                     className={inputCls}
                   />
                 </Field>
-                <Field label="回覆内容">
+                <Field label="Reply text">
                   <textarea value={r.reply} onChange={(e) => patch(r.id, { reply: e.target.value })} rows={6} className={inputCls} />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="延迟几分钟才送（员工先回就取消）">
+                  <Field label="Minutes to wait before sending (cancelled if staff reply first)">
                     <input type="number" min="0" value={r.delayMinutes} onChange={(e) => patch(r.id, { delayMinutes: Number(e.target.value) })} className={inputCls} />
                   </Field>
-                  <Field label="每日上限（次）">
+                  <Field label="Daily limit (times)">
                     <input type="number" min="1" value={r.dailyCap} onChange={(e) => patch(r.id, { dailyCap: Number(e.target.value) })} className={inputCls} />
                   </Field>
                 </div>
                 <Btn
                   variant="primary"
                   onClick={() => {
-                    logActivity("改 AI 设定", r.name, "更新关键字规则");
+                    logActivity("AI settings changed", r.name, "Keyword rule updated");
                     setOpenId(null);
-                    setToast("规则已保存");
+                    setToast("Rule saved");
                   }}
                 >
-                  保存
+                  Save
                 </Btn>
               </div>
             )}
@@ -3179,16 +3183,16 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
     let draftNote = "";
 
     if (guard.hit && guard.kind === "human") {
-      draftNote = `命中「${guard.rule.label}」→ 不呼叫 AI，直接转真人`;
+      draftNote = `Matched “${guard.rule.label}” → AI not called, straight to staff`;
     } else if (rule) {
       draft = rule.reply;
-      draftNote = `套用规则文案，延迟 ${rule.delayMinutes} 分钟送出`;
+      draftNote = `Using the rule text, sent after ${rule.delayMinutes} min`;
     } else {
       try {
         draft = await callClaude(buildSystem(apps.ai, cust), msg);
-        draftNote = "没有关键字命中，改由 AI 产草稿";
+        draftNote = "No keyword matched, AI writes a draft";
       } catch (e) {
-        draftNote = "AI 草稿产生失败：" + e.message;
+        draftNote = "AI draft failed: " + e.message;
       }
     }
 
@@ -3213,12 +3217,12 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
 
     pushRun({
       type: guard.hit && guard.kind === "human" ? "fail" : shadow ? "shadow" : "success",
-      title: `模拟收讯 · ${cust ? cust.name : "未指定顾客"}`,
+      title: `Simulated message · ${cust ? cust.name : "no customer"}`,
       detail:
-        (rule ? `命中规则「${rule.name}」` : guard.hit && guard.kind === "human" ? `转真人：${guard.rule.label}` : "交给 AI 草稿") +
-        (shadow ? "｜已比对，未送出（影子模式）" : "｜已送出"),
+        (rule ? `Matched rule “${rule.name}”` : guard.hit && guard.kind === "human" ? `To staff: ${guard.rule.label}` : "AI writes a draft") +
+        (shadow ? " | matched, not sent (shadow mode)" : " | sent"),
     });
-    logActivity("启停自动化规则", "测试台", `模拟收讯：${msg.slice(0, 40)}`);
+    logActivity("Automation switched", "Test bench", `Simulated message: ${msg.slice(0, 40)}`);
     setBusy(false);
   };
 
@@ -3227,47 +3231,47 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
     if (!c) return;
     const hits = [];
     if (c.stage === "awaiting_data" && days >= 1)
-      hits.push("停在「待收资料」超过 1 天 → 触发 Follow Up，只问缺的资料");
+      hits.push("In “Awaiting details” for over 1 day → Follow Up, asking only for what is missing");
     if (c.stage === "awaiting_next_visit" && days >= 6 && days < 7)
-      hits.push("第 6 天 → 发一次温馨提醒");
+      hits.push("Day 6 → send one friendly reminder");
     if (c.stage === "awaiting_next_visit" && days >= 7)
-      hits.push("停在「等待下次到访」满 7 天无回覆 → 转「冷线索」，停止追问");
+      hits.push("In “Awaiting next visit” for 7 days with no reply → moves to “Dormant”, follow-up stops");
     if (c.nextFollowUpDate && addDays(days) >= c.nextFollowUpDate && !QUIET_STAGES.includes(c.stage))
-      hits.push(`下次跟进日期 ${c.nextFollowUpDate} 已到 → 进入逾期名单`);
-    if (hits.length === 0) hits.push("这段时间内没有时间型规则会触发。");
+      hits.push(`Follow-up date ${c.nextFollowUpDate} reached → goes to the overdue list`);
+    if (hits.length === 0) hits.push("No time-based rule is triggered in this period.");
 
     setTtResult({ name: c.name, stage: STAGE_MAP[c.stage]?.label, hits });
     pushRun({
       type: au.masterEnabled ? "success" : "shadow",
-      title: `时间快转 ${days} 天 · ${c.name}`,
-      detail: hits.join("；") + (au.masterEnabled ? "" : "｜已比对，未送出（影子模式）"),
+      title: `Fast-forward ${days} days · ${c.name}`,
+      detail: hits.join("; ") + (au.masterEnabled ? "" : " | matched, not sent (shadow mode)"),
     });
-    logActivity("启停自动化规则", "测试台", `时间快转 ${days} 天：${c.name}`);
+    logActivity("Automation switched", "Test bench", `Fast-forward ${days} days: ${c.name}`);
   };
 
   const logTone = { success: "text-emerald-700 bg-emerald-50", fail: "text-red-700 bg-red-50", shadow: "text-slate-500 bg-slate-100" };
 
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-semibold text-slate-700">测试台</h2>
+      <h2 className="text-sm font-semibold text-slate-700">Test bench</h2>
 
       <div className="rounded border border-slate-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-medium">1 · 模拟收到讯息</h3>
+        <h3 className="mb-3 text-sm font-medium">1 · Simulate a message</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="选客户">
+          <Field label="Choose a customer">
             <select value={custId} onChange={(e) => setCustId(e.target.value)} className={inputCls}>
-              <option value="">— 未选择 —</option>
+              <option value="">— Not selected —</option>
               {customers.slice(0, 300).map((c) => (
                 <option key={c.id} value={c.id}>{c.name || c.whatsapp}</option>
               ))}
             </select>
           </Field>
-          <Field label="讯息内容">
+          <Field label="Message">
             <input value={msg} onChange={(e) => setMsg(e.target.value)} className={inputCls} />
           </Field>
         </div>
         <Btn variant="primary" className="mt-3" onClick={simulate} disabled={busy || !msg.trim()}>
-          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />跑流程中…</> : "跑一次收讯流程"}
+          {busy ? <><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Running…</> : "Run the message flow"}
         </Btn>
 
         {result && (
@@ -3278,18 +3282,18 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
                 result.shadow ? "bg-slate-300 text-slate-800" : "bg-emerald-600 text-white"
               )}
             >
-              {result.shadow ? "已比对，未送出（影子模式）" : "已送出"}
+              {result.shadow ? "Matched, not sent (shadow mode)" : "Sent"}
             </div>
             <div>
-              <span className="text-slate-500">命中：</span>
+              <span className="text-slate-500">Matched: </span>
               {result.guard.hit && result.guard.kind === "human"
-                ? <span className="font-medium text-red-700">转真人 — {result.guard.rule.label}</span>
+                ? <span className="font-medium text-red-700">To staff — {result.guard.rule.label}</span>
                 : result.rule
-                ? <span className="font-medium">规则「{result.rule.name}」</span>
-                : <span className="text-slate-600">没有关键字规则命中</span>}
+                ? <span className="font-medium">Rule “{result.rule.name}”</span>
+                : <span className="text-slate-600">No keyword rule matched</span>}
             </div>
             {result.flow && (
-              <div><span className="text-slate-500">进入流程：</span>{result.flow.name} → {result.flow.steps[1]?.title}</div>
+              <div><span className="text-slate-500">Flow: </span>{result.flow.name} → {result.flow.steps[1]?.title}</div>
             )}
             <div className="text-xs text-slate-500">{result.draftNote}</div>
             {result.draft && (
@@ -3300,12 +3304,12 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
       </div>
 
       <div className="rounded border border-slate-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-medium">2 · 时间快转</h3>
+        <h3 className="mb-3 text-sm font-medium">2 · Fast-forward time</h3>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[180px] flex-1">
-            <Field label="选客户">
+            <Field label="Choose a customer">
               <select value={ttCustId} onChange={(e) => setTtCustId(e.target.value)} className={inputCls}>
-                <option value="">— 未选择 —</option>
+                <option value="">— Not selected —</option>
                 {customers.slice(0, 300).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name || c.whatsapp} · {STAGE_MAP[c.stage]?.label}
@@ -3315,18 +3319,18 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
             </Field>
           </div>
           <div className="w-32">
-            <Field label="假装过了几天">
+            <Field label="Pretend this many days passed">
               <input type="number" min="1" value={days} onChange={(e) => setDays(Number(e.target.value))} className={inputCls} />
             </Field>
           </div>
           <Btn variant="primary" onClick={timeTravel} disabled={!ttCustId}>
-            <FastForward className="mr-1 inline h-4 w-4" />快转
+            <FastForward className="mr-1 inline h-4 w-4" />Fast-forward
           </Btn>
         </div>
         {ttResult && (
           <div className="mt-3 rounded border border-slate-200 bg-slate-50 p-3 text-sm">
             <div className="mb-1 text-xs text-slate-500">
-              {ttResult.name} · 目前在「{ttResult.stage}」
+              {ttResult.name} · now in “{ttResult.stage}”
             </div>
             <ul className="list-disc space-y-1 pl-4">
               {ttResult.hits.map((h, i) => <li key={i}>{h}</li>)}
@@ -3337,14 +3341,14 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
 
       <div className="rounded border border-slate-200 bg-white">
         <div className="flex items-center border-b border-slate-200 px-4 py-3">
-          <h3 className="text-sm font-medium">3 · 执行纪录</h3>
-          <span className="ml-auto font-mono text-xs text-slate-400">最近 {au.runLog.length} / 50 笔</span>
+          <h3 className="text-sm font-medium">3 · Run log</h3>
+          <span className="ml-auto font-mono text-xs text-slate-400">Latest {au.runLog.length} / 50</span>
         </div>
         <ul className="divide-y divide-slate-100">
           {au.runLog.map((r) => (
             <li key={r.id} className="flex flex-wrap items-baseline gap-2 px-4 py-2 text-sm">
               <span className={cx("rounded px-1.5 py-0.5 text-[11px] font-medium", logTone[r.type])}>
-                {r.type === "success" ? "成功" : r.type === "fail" ? "转真人" : "影子"}
+                {r.type === "success" ? "Success" : r.type === "fail" ? "Hand to staff" : "Shadow"}
               </span>
               <span className="font-mono text-xs text-slate-400">{fmtTime(r.at)}</span>
               <span className="font-medium">{r.title}</span>
@@ -3352,7 +3356,7 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
             </li>
           ))}
           {au.runLog.length === 0 && (
-            <li className="p-8 text-center text-sm text-slate-500">还没有执行纪录。跑一次模拟就会出现。</li>
+            <li className="p-8 text-center text-sm text-slate-500">No runs yet. Run a simulation to see one.</li>
           )}
         </ul>
       </div>
@@ -3363,11 +3367,11 @@ function TestBench({ apps, au, setAu, customers, pushRun, logActivity }) {
 /* ========================= 群发 Campaign =========================== */
 
 const CAMPAIGN_STATUS = {
-  draft: { label: "草稿", tone: "slate" },
-  sending: { label: "发送中", tone: "teal" },
-  paused: { label: "暂停", tone: "amber" },
-  done: { label: "完成", tone: "green" },
-  cancelled: { label: "已取消", tone: "red" },
+  draft: { label: "Draft", tone: "slate" },
+  sending: { label: "Sending", tone: "teal" },
+  paused: { label: "Paused", tone: "amber" },
+  done: { label: "Done", tone: "green" },
+  cancelled: { label: "Cancelled", tone: "red" },
 };
 
 function Campaigns({ apps, setApps, customers, logActivity, silentTimeline, setToast }) {
@@ -3379,16 +3383,16 @@ function Campaigns({ apps, setApps, customers, logActivity, silentTimeline, setT
   return (
     <div className="space-y-5">
       <div className="rounded border border-amber-300 bg-amber-100 px-4 py-3 text-sm font-medium text-amber-900">
-        目前为模拟发送，尚未连接讯息平台。
+        Sending is simulated. No messaging platform is connected yet.
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div>
-          <h1 className="text-lg font-semibold">群发 Campaign</h1>
-          <p className="text-sm text-slate-500">建名单 → 写内容 → 微调 → 节流确认。</p>
+          <h1 className="text-lg font-semibold">Campaigns</h1>
+          <p className="text-sm text-slate-500">Build list → write message → adjust → confirm sending speed.</p>
         </div>
         <Btn variant="primary" className="ml-auto" onClick={() => setBuilding(true)}>
-          <Plus className="mr-1 inline h-4 w-4" />建立群发
+          <Plus className="mr-1 inline h-4 w-4" />Create campaign
         </Btn>
       </div>
 
@@ -3400,8 +3404,8 @@ function Campaigns({ apps, setApps, customers, logActivity, silentTimeline, setT
           onCreate={(c) => {
             setList([c, ...list]);
             setBuilding(false);
-            logActivity("建立群发", c.name, `名单 ${c.recipients.length} 人，预计分 ${c.days} 天发完`);
-            setToast("群发已建立，状态是草稿");
+            logActivity("Create campaign", c.name, `${c.recipients.length} recipients, sent over ${c.days} days`);
+            setToast("Campaign created as a draft");
           }}
         />
       )}
@@ -3420,7 +3424,7 @@ function Campaigns({ apps, setApps, customers, logActivity, silentTimeline, setT
 
       {list.length === 0 && !building && (
         <div className="rounded border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          还没有群发。最常发的是 New Product Listed，从「建立群发」开始。
+          No campaigns yet. The most common is New Product Listed. Start with “Create campaign”.
         </div>
       )}
     </div>
@@ -3481,11 +3485,11 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
       const n = before - pool.length;
       if (n > 0) reasons.push({ label, n });
     };
-    drop((c) => c.contactType === "supplier", "是 supplier list");
-    if (ex.tags.length) drop((c) => (c.tags || []).some((t) => ex.tags.includes(t)), `带有排除标签 ${ex.tags.join(" / ")}`);
-    if (ex.inOtherCampaign) drop((c) => inOther.has(c.id), "已在其他群发名单里");
-    if (ex.needsReply) drop((c) => c.needsReply || c.stage === "escalated", "正在处理中或需要回覆");
-    drop((c) => c.stage === "closed", "个案已结束");
+    drop((c) => c.contactType === "supplier", "in supplier list");
+    if (ex.tags.length) drop((c) => (c.tags || []).some((t) => ex.tags.includes(t)), `has excluded tag ${ex.tags.map(tagText).join(" / ")}`);
+    if (ex.inOtherCampaign) drop((c) => inOther.has(c.id), "already in another campaign");
+    if (ex.needsReply) drop((c) => c.needsReply || c.stage === "escalated", "being handled or needs reply");
+    drop((c) => c.stage === "closed", "case closed");
     return { base: base.length, pool, reasons };
   }, [customers, f, ex, inOther]);
 
@@ -3550,9 +3554,9 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
   return (
     <div className="rounded border-2 border-teal-300 bg-white">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
-        <span className="text-sm font-semibold">建立群发</span>
+        <span className="text-sm font-semibold">Create campaign</span>
         <div className="flex gap-1">
-          {["建名单", "写内容", "名单微调", "节流与确认"].map((s, i) => (
+          {["Build list", "Write message", "Adjust list", "Speed and confirm"].map((s, i) => (
             <span
               key={s}
               className={cx(
@@ -3572,15 +3576,15 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
       <div className="space-y-4 p-4">
         {step === 1 && (
           <>
-            <Field label="群发名称">
+            <Field label="Campaign name">
               <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
             </Field>
 
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="space-y-3 rounded border border-slate-200 p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">筛选条件</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Filters</div>
                 <div>
-                  <div className="mb-1 text-xs text-slate-500">阶段（不选＝全部）</div>
+                  <div className="mb-1 text-xs text-slate-500">Stage (none selected = all)</div>
                   <div className="flex flex-wrap gap-1">
                     {STAGES.map((s) => (
                       <Toggle
@@ -3599,7 +3603,7 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
                   </div>
                 </div>
                 <div>
-                  <div className="mb-1 text-xs text-slate-500">来源渠道</div>
+                  <div className="mb-1 text-xs text-slate-500">Source channel</div>
                   <div className="flex flex-wrap gap-1">
                     {CONTACT_TYPES.map((t) => (
                       <Toggle
@@ -3617,38 +3621,38 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
                     ))}
                   </div>
                 </div>
-                <Field label="最后联络在几天内">
+                <Field label="Last contacted within (days)">
                   <input type="number" min="1" value={f.lastContactDays} onChange={(e) => setF({ ...f, lastContactDays: Number(e.target.value) })} className={inputCls} />
                 </Field>
                 <div>
-                  <div className="mb-1 text-xs text-slate-500">标签（不选＝不限）</div>
+                  <div className="mb-1 text-xs text-slate-500">Tags (none selected = any)</div>
                   <div className="flex flex-wrap gap-1">
-                    {allTags.length === 0 && <span className="text-xs text-slate-400">目前没有标签</span>}
+                    {allTags.length === 0 && <span className="text-xs text-slate-400">No tags yet</span>}
                     {allTags.map((t) => (
                       <Toggle
                         key={t}
                         on={f.tags.includes(t)}
                         onClick={() => setF((v) => ({ ...v, tags: v.tags.includes(t) ? v.tags.filter((x) => x !== t) : [...v.tags, t] }))}
                       >
-                        {t}
+                        {tagText(t)}
                       </Toggle>
                     ))}
                   </div>
                 </div>
-                <Field label="买过 / 没买过">
+                <Field label="Purchased / not purchased">
                   <select value={f.purchase} onChange={(e) => setF({ ...f, purchase: e.target.value })} className={inputCls}>
-                    <option value="any">不限</option>
-                    <option value="yes">买过（有收据金额）</option>
-                    <option value="no">没买过</option>
+                    <option value="any">Any</option>
+                    <option value="yes">Purchased (has receipt amount)</option>
+                    <option value="no">Not purchased</option>
                   </select>
                 </Field>
               </div>
 
               <div className="space-y-3 rounded border border-red-200 bg-red-50 p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-red-700">不要发给这些顾客</div>
-                <p className="text-xs text-red-800">Supplier list 永远排除，不可关闭。</p>
+                <div className="text-xs font-semibold uppercase tracking-wide text-red-700">Do not send to these customers</div>
+                <p className="text-xs text-red-800">The supplier list is always excluded. This cannot be turned off.</p>
                 <div>
-                  <div className="mb-1 text-xs text-red-700">排除标签</div>
+                  <div className="mb-1 text-xs text-red-700">Excluded tags</div>
                   <div className="flex flex-wrap gap-1">
                     {allTags.map((t) => (
                       <Toggle
@@ -3656,46 +3660,46 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
                         on={ex.tags.includes(t)}
                         onClick={() => setEx((v) => ({ ...v, tags: v.tags.includes(t) ? v.tags.filter((x) => x !== t) : [...v.tags, t] }))}
                       >
-                        {t}
+                        {tagText(t)}
                       </Toggle>
                     ))}
                   </div>
                 </div>
                 <label className="flex items-center gap-2 text-sm text-red-900">
                   <input type="checkbox" checked={ex.inOtherCampaign} onChange={(e) => setEx({ ...ex, inOtherCampaign: e.target.checked })} />
-                  排除已在其他群发名单的人
+                  Exclude people already in another campaign
                 </label>
                 <label className="flex items-center gap-2 text-sm text-red-900">
                   <input type="checkbox" checked={ex.needsReply} onChange={(e) => setEx({ ...ex, needsReply: e.target.checked })} />
-                  排除正在客诉／需要回覆的人
+                  Exclude people with an open complaint / needing a reply
                 </label>
               </div>
             </div>
 
             <div className="rounded border border-slate-200 bg-slate-50 p-3">
-              <div className="text-sm font-medium">符合 {pool.length} 人</div>
+              <div className="text-sm font-medium">{pool.length} people match</div>
               {pool.length === 0 && (
                 <div className="mt-1 space-y-1 text-sm font-medium text-red-600">
-                  <div>有 {analysis.base} 人符合筛选条件，但全部被排除了：</div>
+                  <div>{analysis.base} people match the filters, but all were excluded:</div>
                   <ul className="list-disc pl-5 font-normal">
                     {analysis.reasons.map((r, i) => (
-                      <li key={i}>{r.n} 人 — {r.label}</li>
+                      <li key={i}>{r.n} — {r.label}</li>
                     ))}
-                    {analysis.reasons.length === 0 && <li>筛选条件本身就没有人符合，请放宽阶段或最后联络天数。</li>}
+                    {analysis.reasons.length === 0 && <li>Nobody matches the filters. Try more stages or a longer last-contact period.</li>}
                   </ul>
                 </div>
               )}
               {pool.length > 0 && (
                 <>
                   <div className="mt-1 text-xs text-slate-500">
-                    {analysis.base} 人符合筛选
-                    {analysis.reasons.map((r) => `，扣掉 ${r.n} 人（${r.label}）`).join("")}
+                    {analysis.base} people match the filters
+                    {analysis.reasons.map((r) => `, minus ${r.n} (${r.label})`).join("")}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {pool.slice(0, 8).map((c) => (
                       <span key={c.id} className="rounded bg-white px-2 py-0.5 text-xs">{c.name}</span>
                     ))}
-                    {pool.length > 8 && <span className="text-xs text-slate-400">…还有 {pool.length - 8} 人</span>}
+                    {pool.length > 8 && <span className="text-xs text-slate-400">…and {pool.length - 8} more</span>}
                   </div>
                 </>
               )}
@@ -3705,12 +3709,12 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
 
         {step === 2 && (
           <div className="grid gap-4 lg:grid-cols-2">
-            <Field label="内容（可用 {{name}} 变数）">
+            <Field label="Message (you can use {{name}})">
               <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={10} className={inputCls} />
             </Field>
             <div>
               <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">
-                预览 · {first ? first.name : "没有收件人"}
+                Preview · {first ? first.name : "no recipients"}
               </div>
               <div className="whitespace-pre-wrap rounded border border-slate-200 bg-emerald-50 p-3 text-sm">
                 {render(body, first)}
@@ -3724,10 +3728,10 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[180px] flex-1">
                 <Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" />
-                <input value={q} onChange={(e) => { setQ(e.target.value); setPageNo(0); }} placeholder="搜寻收件人" className={cx(inputCls, "pl-8")} />
+                <input value={q} onChange={(e) => { setQ(e.target.value); setPageNo(0); }} placeholder="Search recipients" className={cx(inputCls, "pl-8")} />
               </div>
               <span className="font-mono text-xs text-slate-400">
-                名单 {active.length} 人 · 已移出 {removed.length} 人
+                {active.length} in the list · {removed.length} removed
               </span>
             </div>
             <ul className="divide-y divide-slate-100 rounded border border-slate-200">
@@ -3740,7 +3744,7 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
                     <li key={c.id} className={cx("flex items-center gap-2 px-3 py-2 text-sm", out && "bg-slate-50 text-slate-400")}>
                       <span className={cx("font-medium", out && "line-through")}>{c.name}</span>
                       <span className="font-mono text-xs text-slate-400">{c.whatsapp}</span>
-                      {out && <Pill>已移出</Pill>}
+                      {out && <Pill>Removed</Pill>}
                       <Btn
                         className="ml-auto px-2 py-1 text-xs"
                         variant={out ? "default" : "danger"}
@@ -3748,16 +3752,16 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
                           setRemoved((r) => (out ? r.filter((x) => x !== c.id) : [...r, c.id]))
                         }
                       >
-                        {out ? "放回名单" : "移出名单"}
+                        {out ? "Put back" : "Remove"}
                       </Btn>
                     </li>
                   );
                 })}
             </ul>
             <div className="flex items-center justify-center gap-2">
-              <Btn disabled={pageNo === 0} onClick={() => setPageNo((p) => p - 1)}>上一页</Btn>
-              <span className="text-xs text-slate-500">第 {pageNo + 1} 页</span>
-              <Btn disabled={(pageNo + 1) * PER >= pool.length} onClick={() => setPageNo((p) => p + 1)}>下一页</Btn>
+              <Btn disabled={pageNo === 0} onClick={() => setPageNo((p) => p - 1)}>Previous</Btn>
+              <span className="text-xs text-slate-500">Page {pageNo + 1}</span>
+              <Btn disabled={(pageNo + 1) * PER >= pool.length} onClick={() => setPageNo((p) => p + 1)}>Next</Btn>
             </div>
           </>
         )}
@@ -3765,39 +3769,39 @@ function CampaignWizard({ customers, existing, onCancel, onCreate }) {
         {step === 4 && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="每几秒发一封">
+              <Field label="Seconds between messages">
                 <input type="number" min="1" value={throttle.secondsPer} onChange={(e) => setThrottle({ ...throttle, secondsPer: Number(e.target.value) })} className={inputCls} />
               </Field>
-              <Field label="每日上限（封）">
+              <Field label="Daily limit (messages)">
                 <input type="number" min="1" value={throttle.dailyCap} onChange={(e) => setThrottle({ ...throttle, dailyCap: Number(e.target.value) })} className={inputCls} />
               </Field>
             </div>
             <div className="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
               <div className="font-medium">
-                {active.length} 人 · 每天最多 {schedule.perDay} 封 · 这批会分 {schedule.days} 天发完
+                {active.length} people · up to {schedule.perDay} per day · sent over {schedule.days} days
               </div>
               <div className="mt-1 text-xs text-slate-500">
-                每个人的预定发送时间在建立名单时就算好，之后不会再变动。
+                Each person's send time is fixed when the list is created and does not change later.
               </div>
             </div>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-1" />
-              我确认名单与节流设定，建立这个群发（建立后仍是草稿，要另外按「开始发送」）
+              I confirm the list and sending speed. Create this campaign (it stays a draft until you press “Start sending”)
             </label>
           </>
         )}
 
         <div className="flex justify-between border-t border-slate-200 pt-3">
           <Btn onClick={step === 1 ? onCancel : () => setStep(step - 1)}>
-            {step === 1 ? "取消" : "上一步"}
+            {step === 1 ? "Cancel" : "Back"}
           </Btn>
           {step < 4 ? (
             <Btn variant="primary" disabled={step === 1 && pool.length === 0} onClick={() => setStep(step + 1)}>
-              下一步
+              Next step
             </Btn>
           ) : (
             <Btn variant="primary" disabled={!confirmed || active.length === 0} onClick={create}>
-              建立群发
+              Create campaign
             </Btn>
           )}
         </div>
@@ -3834,15 +3838,15 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
           removed: cur.recipients.filter((r) => r.status === "removed").length,
         };
         onChange({ ...cur, status: "done", summary: s });
-        logActivity("发送群发", cur.name, `完成：送出 ${s.sent}、跳过 ${s.skipped}、移出 ${s.removed}`);
-        setToast(`「${cur.name}」发送完成`);
+        logActivity("Send campaign", cur.name, `Done: ${s.sent} sent, ${s.skipped} skipped, ${s.removed} removed`);
+        setToast(`“${cur.name}” finished sending`);
         return;
       }
       const c = customers.find((x) => x.id === next.id);
       const skip =
         !c || c.needsReply || c.stage === "closed" || c.stage === "escalated" || c.contactType === "supplier";
       if (!skip) {
-        silentTimeline(c.id, `收到群发：${cur.name}（模拟）`);
+        silentTimeline(c.id, `Received campaign: ${cur.name} (simulated)`);
       }
       onChange({
         ...cur,
@@ -3864,7 +3868,7 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
         </button>
         <Pill tone={st.tone}>{st.label}</Pill>
         <span className="font-mono text-xs text-slate-400">
-          {total} 人 · 分 {cp.days} 天 · 每 {cp.throttle.secondsPer} 秒 1 封
+          {total} people · over {cp.days} days · 1 message every {cp.throttle.secondsPer} s
         </span>
         <div className="ml-auto flex gap-2">
           {cp.status === "draft" && (
@@ -3872,24 +3876,24 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
               variant="primary"
               onClick={() => {
                 onChange({ ...cp, status: "sending" });
-                logActivity("发送群发", cp.name, `开始发送（模拟），名单 ${total} 人`);
+                logActivity("Send campaign", cp.name, `Started sending (simulated), ${total} recipients`);
               }}
             >
-              <Play className="mr-1 inline h-4 w-4" />开始发送
+              <Play className="mr-1 inline h-4 w-4" />Start sending
             </Btn>
           )}
           {cp.status === "sending" && (
-            <Btn onClick={() => { onChange({ ...cp, status: "paused" }); logActivity("发送群发", cp.name, "暂停发送"); }}>
-              <Pause className="mr-1 inline h-4 w-4" />暂停
+            <Btn onClick={() => { onChange({ ...cp, status: "paused" }); logActivity("Send campaign", cp.name, "Sending paused"); }}>
+              <Pause className="mr-1 inline h-4 w-4" />Paused
             </Btn>
           )}
           {cp.status === "paused" && (
             <>
-              <Btn variant="primary" onClick={() => { onChange({ ...cp, status: "sending" }); logActivity("发送群发", cp.name, "继续发送"); }}>
-                继续
+              <Btn variant="primary" onClick={() => { onChange({ ...cp, status: "sending" }); logActivity("Send campaign", cp.name, "Sending resumed"); }}>
+                Resume
               </Btn>
-              <Btn variant="danger" onClick={() => { onChange({ ...cp, status: "cancelled" }); logActivity("发送群发", cp.name, "取消群发"); }}>
-                取消
+              <Btn variant="danger" onClick={() => { onChange({ ...cp, status: "cancelled" }); logActivity("Send campaign", cp.name, "Campaign cancelled"); }}>
+                Cancel
               </Btn>
             </>
           )}
@@ -3902,14 +3906,14 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
             <div className="h-full bg-teal-600 transition-all" style={{ width: pct + "%" }} />
           </div>
           <div className="mt-1 font-mono text-xs text-slate-500">
-            {sent + skipped} / {total} · 送出 {sent} · 跳过 {skipped}
+            {sent + skipped} / {total} · {sent} sent · {skipped} skipped
           </div>
         </div>
       )}
 
       {cp.summary && (
         <div className="mx-4 mb-3 rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          发送完成（模拟）：送出 {cp.summary.sent} 人，跳过 {cp.summary.skipped} 人（送出前状态已变成需回覆 / 已结束 / 已升级），建立时移出 {cp.summary.removed} 人。
+          Finished (simulated): {cp.summary.sent} sent, {cp.summary.skipped} skipped (became needs reply / closed / escalated before sending), {cp.summary.removed} removed when created.
         </div>
       )}
 
@@ -3922,10 +3926,10 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
                 <span className="font-medium">{r.name}</span>
                 <span className="font-mono text-slate-400">{r.whatsapp}</span>
                 <span className="ml-auto font-mono text-slate-400">
-                  预定 {fmtTime(r.scheduledAt)}
+                  Scheduled {fmtTime(r.scheduledAt)}
                 </span>
                 <Pill tone={r.status === "sent" ? "green" : r.status === "skipped" ? "amber" : "slate"}>
-                  {({ pending: "待发", sent: "已送出", skipped: "跳过", removed: "已移出" })[r.status]}
+                  {({ pending: "Pending", sent: "Sent", skipped: "Skipped", removed: "Removed" })[r.status]}
                 </Pill>
               </li>
             ))}
@@ -3946,26 +3950,26 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
  * 系统拿不准的不进报表 —— 所以「待确认」那一栏要每天清空。
  */
 
-const EXPIRY_REASON_LABEL = { in_machine: "机内过期", pickup_tray: "取货口回收", damaged: "破损" };
+const EXPIRY_REASON_LABEL = { in_machine: "Expired in machine", pickup_tray: "Collected from tray", damaged: "Damaged" };
 const DROP_CHECK = {
-  verified: { label: "已核对", tone: "green" },
-  short: { label: "有差额", tone: "red" },
-  overdue: { label: "逾期未回收", tone: "amber" },
-  pending: { label: "待回收", tone: "slate" },
-  void: { label: "作废", tone: "slate" },
+  verified: { label: "Matched", tone: "green" },
+  short: { label: "Short", tone: "red" },
+  overdue: { label: "Overdue, not collected", tone: "amber" },
+  pending: { label: "To collect", tone: "slate" },
+  void: { label: "Void", tone: "slate" },
 };
-const ISSUE_TYPE_LABEL = { empty_slot: "货道空了", low_stock: "快没货", jammed: "卡货", display: "萤幕 / 付款机", other: "其他" };
+const ISSUE_TYPE_LABEL = { empty_slot: "Slot empty", low_stock: "Low stock", jammed: "Jammed", display: "Screen / payment device", other: "Other" };
 const ISSUE_STATUS = {
-  open: { label: "等回覆", tone: "amber" },
-  no_stock: { label: "没货，要补 / 订", tone: "red" },
-  restocked: { label: "已补货", tone: "green" },
-  false_alarm: { label: "误报", tone: "slate" },
+  open: { label: "Waiting for reply", tone: "amber" },
+  no_stock: { label: "No stock, restock / order", tone: "red" },
+  restocked: { label: "Restocked", tone: "green" },
+  false_alarm: { label: "False alarm", tone: "slate" },
 };
 const OPS_OUTCOME = {
-  recorded: { label: "已记录", tone: "green" },
-  needs_review: { label: "待确认", tone: "amber" },
-  none: { label: "无纪录", tone: "slate" },
-  failed: { label: "读取失败", tone: "red" },
+  recorded: { label: "Recorded", tone: "green" },
+  needs_review: { label: "To confirm", tone: "amber" },
+  none: { label: "No record", tone: "slate" },
+  failed: { label: "Could not load", tone: "red" },
 };
 
 /** 马来西亚当地日期 YYYY-MM-DD */
@@ -4060,13 +4064,13 @@ function Expiry({ machines, isAdmin, setToast }) {
   const msgById = useMemo(() => new Map(messages.list.map((m) => [m.id, m])), [messages.list]);
 
   const TABS = [
-    { id: "review", label: `待确认${review.length ? ` (${review.length})` : ""}` },
-    { id: "issues", label: `机器检查${issueCount ? ` (${issueCount})` : ""}` },
-    { id: "records", label: "全部纪录" },
-    { id: "drops", label: "Remote drop 核对" },
-    { id: "report", label: "报表" },
-    { id: "messages", label: "群组讯息" },
-    { id: "products", label: "产品成本" },
+    { id: "review", label: `To confirm${review.length ? ` (${review.length})` : ""}` },
+    { id: "issues", label: `Machine check${issueCount ? ` (${issueCount})` : ""}` },
+    { id: "records", label: "All records" },
+    { id: "drops", label: "Remote drop check" },
+    { id: "report", label: "Report" },
+    { id: "messages", label: "Group messages" },
+    { id: "products", label: "Product costs" },
   ];
 
   return (
@@ -4074,24 +4078,24 @@ function Expiry({ machines, isAdmin, setToast }) {
       <section className="rounded border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">Expiry 过期纪录</h2>
+            <h2 className="text-sm font-semibold">Expiry records</h2>
             <p className="text-xs text-slate-500">
-              driver 打的固定指令直接记好；照片由 AI 读成「待确认」，对照原图按确认后才进报表。
-              机器整体照片里的空货道会马上在群组问，没解决的每天早上 8 点提醒。
+              Driver commands are recorded directly. Photos are read by AI into “To confirm” and count in the report only after you check the photo and press Confirm.
+              Empty slots seen in full machine photos are asked about in the group right away. Unsolved ones get a reminder at 8am every day.
             </p>
           </div>
         </div>
         {messages.groupsConfigured === 0 && (
           <div className="flex gap-2 border-b border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-900">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            还没设定 driver 群组（WA_OPS_GROUPS），群组讯息不会进来。设定方式见 README 的「Expiry 模组」。
+            The driver group is not set (WA_OPS_GROUPS), so group messages do not come in. See the Expiry section in the README for setup.
           </div>
         )}
         {err && (
           <div className="flex gap-2 border-b border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             {err}
-            <button className="ml-auto text-xs underline" onClick={() => setErr("")}>关闭</button>
+            <button className="ml-auto text-xs underline" onClick={() => setErr("")}>Close</button>
           </div>
         )}
         <div className="flex gap-1 overflow-x-auto px-2 py-2">
@@ -4143,32 +4147,32 @@ function ExpiryRecordEditor({ value, onChange, machines, products }) {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   return (
     <div className="grid gap-2 sm:grid-cols-6">
-      <Field label="日期">
+      <Field label="Date">
         <input type="date" value={value.foundDate} onChange={set("foundDate")} className={inputCls} />
       </Field>
-      <Field label="机器">
+      <Field label="Machine">
         <select value={value.machineId} onChange={set("machineId")} className={inputCls}>
-          <option value="">— 选机器 —</option>
+          <option value="">— Choose machine —</option>
           {machines.filter((m) => m.status !== "retired").map((m) => (
             <option key={m.id} value={m.machineId}>{m.locationName}</option>
           ))}
         </select>
       </Field>
-      <Field label="产品">
+      <Field label="Product">
         <select value={value.productCode} onChange={set("productCode")} className={inputCls}>
-          <option value="">— 选产品 —</option>
+          <option value="">— Choose product —</option>
           {products.map((p) => (
             <option key={p.code} value={p.code}>{p.code} · {p.name}</option>
           ))}
         </select>
       </Field>
-      <Field label="数量">
+      <Field label="Qty">
         <input type="number" min="0" value={value.qty} onChange={set("qty")} className={inputCls} />
       </Field>
-      <Field label="有效日期">
+      <Field label="Expiry date">
         <input type="date" value={value.expiryDate || ""} onChange={set("expiryDate")} className={inputCls} />
       </Field>
-      <Field label="原因">
+      <Field label="Reason">
         <select value={value.reason} onChange={set("reason")} className={inputCls}>
           {Object.entries(EXPIRY_REASON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -4200,10 +4204,10 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
         }),
       });
       setDrafts((x) => { const n = { ...x }; delete n[r.id]; return n; });
-      setToast(status === "void" ? "已作废" : "已确认");
+      setToast(status === "void" ? "Voided" : "Confirmed");
       await reload();
     } catch (e) {
-      setErr(e.status === 409 ? "这一笔刚被别人改过，已重新载入，请再看一次。" : e.message);
+      setErr(e.status === 409 ? "Someone just changed this record. It has been reloaded, please check again." : e.message);
       if (e.status === 409) await reload();
     } finally {
       setBusy("");
@@ -4214,7 +4218,7 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
     return (
       <section className="rounded border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
         <Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />
-        没有待确认的纪录。
+        Nothing to confirm.
       </section>
     );
   }
@@ -4229,22 +4233,22 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
           <section key={r.id} className="rounded border border-amber-200 bg-white">
             <div className="space-y-1 border-b border-slate-100 px-4 py-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <Pill tone="amber">待确认</Pill>
+                <Pill tone="amber">To confirm</Pill>
                 <span className="text-slate-500">
-                  driver 写的：<span className="font-medium text-slate-800">{r.machineText || "（没写机器）"}</span>
+                  Driver wrote: <span className="font-medium text-slate-800">{r.machineText || "(no machine)"}</span>
                   {" · "}
-                  {r.productText || "（没写产品）"} {r.qty || "?"}
+                  {r.productText || "(no product)"} {r.qty || "?"}
                 </span>
               </div>
               {r.reviewNote && (
-                <div className={cx("text-xs", r.reviewNote.startsWith("AI 已读照片") ? "text-slate-500" : "text-amber-800")}>
-                  {r.reviewNote.startsWith("AI 已读照片") ? r.reviewNote : `要特别看：${r.reviewNote}`}
+                <div className={cx("text-xs", r.reviewNote.startsWith("AI read the photo") ? "text-slate-500" : "text-amber-800")}>
+                  {r.reviewNote.startsWith("AI read the photo") ? r.reviewNote : `Check carefully: ${r.reviewNote}`}
                 </div>
               )}
               {src && (
                 <div className="text-xs text-slate-500">
-                  原讯息（{src.senderName || src.sender}，{new Date(src.ts).toLocaleString()}）：
-                  {src.hasMedia && <Pill>照片</Pill>} {src.body || <span className="text-slate-400">（只有照片）</span>}
+                  Original message ({src.senderName || src.sender}, {new Date(src.ts).toLocaleString("en-GB")}):
+                  {src.hasMedia && <Pill>Photo</Pill>} {src.body || <span className="text-slate-400">(photo only)</span>}
                 </div>
               )}
             </div>
@@ -4255,11 +4259,11 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
                   target="_blank"
                   rel="noreferrer"
                   className="shrink-0"
-                  title="点开看原图"
+                  title="Click to see the original"
                 >
                   <img
                     src={`/api/ops/media/${encodeURIComponent(src.id)}`}
-                    alt="driver 拍的照片"
+                    alt="Photo from the driver"
                     loading="lazy"
                     className="h-48 w-48 rounded border border-slate-200 bg-slate-50 object-contain"
                   />
@@ -4268,15 +4272,15 @@ function ExpiryReview({ records, machines, products, msgById, reload, setToast, 
               <div className="min-w-0 flex-1">
                 <ExpiryRecordEditor value={d} onChange={(v) => setDrafts((x) => ({ ...x, [r.id]: v }))} machines={machines} products={products} />
                 {src?.hasMedia && !src?.hasPhoto && (
-                  <p className="mt-2 text-xs text-slate-400">这张照片没有存（太大或已超过 60 天），请到 WhatsApp 群组看原图。</p>
+                  <p className="mt-2 text-xs text-slate-400">This photo was not kept (too large or older than 60 days). See the original in the WhatsApp group.</p>
                 )}
               </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 px-4 py-2">
-              <Btn variant="danger" disabled={busy === r.id} onClick={() => save(r, "void")}>作废</Btn>
+              <Btn variant="danger" disabled={busy === r.id} onClick={() => save(r, "void")}>Void</Btn>
               <Btn variant="primary" disabled={busy === r.id || !ready} onClick={() => save(r, "confirmed")}>
                 {busy === r.id ? <Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> : <Check className="mr-1 inline h-4 w-4" />}
-                确认
+                Confirm
               </Btn>
             </div>
           </section>
@@ -4313,7 +4317,7 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
     try {
       await opsCall("/api/expiry", { method: "POST", body: JSON.stringify({ record: { ...draft, qty: Number(draft.qty) } }) });
       setDraft(null);
-      setToast("已新增");
+      setToast("Added");
       await load();
       onChange();
     } catch (e) {
@@ -4322,7 +4326,7 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
   };
 
   const voidIt = async (r) => {
-    if (!window.confirm(`作废这一笔？\n${machineName(r.machineId)} · ${r.productCode} ${r.qty}`)) return;
+    if (!window.confirm(`Void this record?\n${machineName(r.machineId)} · ${r.productCode} ${r.qty}`)) return;
     try {
       await opsCall(`/api/expiry/${encodeURIComponent(r.id)}`, { method: "PATCH", body: JSON.stringify({ status: "void", expectedUpdatedAt: r.updatedAt }) });
       await load();
@@ -4333,7 +4337,7 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
 
   const exportCsv = () =>
     downloadCsv(`expiry-${month}.csv`, [
-      ["日期", "机器", "产品", "数量", "有效日期", "原因", "状态", "单位成本", "金额", "备注", "最后修改"],
+      ["Date", "Machine", "Product", "Qty", "Expiry date", "Reason", "Status", "Unit cost", "Amount", "Notes", "Last modified by"],
       ...records.map((r) => [
         r.foundDate, machineName(r.machineId) || r.machineText, r.productCode || r.productText, r.qty, r.expiryDate,
         EXPIRY_REASON_LABEL[r.reason], r.status, cost.get(r.productCode) ?? "", ((cost.get(r.productCode) || 0) * r.qty).toFixed(2),
@@ -4344,21 +4348,21 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
   return (
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 px-4 py-3">
-        <Field label="月份">
+        <Field label="Month">
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />
         </Field>
-        <Field label="状态">
+        <Field label="Status">
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
-            <option value="">全部</option>
-            <option value="confirmed">已确认</option>
-            <option value="needs_review">待确认</option>
-            <option value="void">作废</option>
+            <option value="">All</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="needs_review">To confirm</option>
+            <option value="void">Void</option>
           </select>
         </Field>
         <div className="ml-auto flex gap-2">
-          <Btn onClick={exportCsv} disabled={!records.length}>汇出 CSV</Btn>
+          <Btn onClick={exportCsv} disabled={!records.length}>Export CSV</Btn>
           <Btn onClick={() => setDraft({ foundDate: mytDate(), machineId: "", productCode: "", qty: 1, expiryDate: "", reason: "in_machine" })}>
-            <Plus className="mr-1 inline h-4 w-4" />手动新增
+            <Plus className="mr-1 inline h-4 w-4" />Add manually
           </Btn>
         </div>
       </div>
@@ -4367,8 +4371,8 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
         <div className="space-y-2 border-b border-teal-200 bg-teal-50/40 p-4">
           <ExpiryRecordEditor value={draft} onChange={setDraft} machines={machines} products={products} />
           <div className="flex justify-end gap-2">
-            <Btn onClick={() => setDraft(null)}>取消</Btn>
-            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>新增</Btn>
+            <Btn onClick={() => setDraft(null)}>Cancel</Btn>
+            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>Add</Btn>
           </div>
         </div>
       )}
@@ -4377,14 +4381,14 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-3 py-2">日期</th>
-              <th className="px-3 py-2">机器</th>
-              <th className="px-3 py-2">产品</th>
-              <th className="px-3 py-2 text-right">数量</th>
-              <th className="px-3 py-2">有效日期</th>
-              <th className="px-3 py-2">原因</th>
-              <th className="px-3 py-2">状态</th>
-              <th className="px-3 py-2 text-right">金额</th>
+              <th className="px-3 py-2">Date</th>
+              <th className="px-3 py-2">Machine</th>
+              <th className="px-3 py-2">Product</th>
+              <th className="px-3 py-2 text-right">Qty</th>
+              <th className="px-3 py-2">Expiry date</th>
+              <th className="px-3 py-2">Reason</th>
+              <th className="px-3 py-2">Status</th>
+              <th className="px-3 py-2 text-right">Amount</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -4399,7 +4403,7 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
                 <td className="px-3 py-2">{EXPIRY_REASON_LABEL[r.reason]}</td>
                 <td className="px-3 py-2">
                   <Pill tone={r.status === "confirmed" ? "green" : r.status === "needs_review" ? "amber" : "slate"}>
-                    {{ confirmed: "已确认", needs_review: "待确认", void: "作废" }[r.status]}
+                    {{ confirmed: "Confirmed", needs_review: "To confirm", void: "Void" }[r.status]}
                   </Pill>
                 </td>
                 <td className="px-3 py-2 text-right">{rm((cost.get(r.productCode) || 0) * r.qty)}</td>
@@ -4413,7 +4417,7 @@ function ExpiryRecords({ machines, products, machineName, setToast, setErr, onCh
           </tbody>
         </table>
         {!records.length && (
-          <div className="px-4 py-8 text-center text-sm text-slate-500">{loading ? "载入中…" : "这个月还没有纪录。"}</div>
+          <div className="px-4 py-8 text-center text-sm text-slate-500">{loading ? "Loading…" : "No records this month."}</div>
         )}
       </div>
     </section>
@@ -4451,7 +4455,7 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
     try {
       await opsCall("/api/drops", { method: "POST", body: JSON.stringify({ drop: { ...draft, qty: Number(draft.qty) } }) });
       setDraft(null);
-      setToast("已新增 drop");
+      setToast("Drop added");
       await load();
     } catch (e) {
       setErr(e.message);
@@ -4469,12 +4473,12 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
   return (
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 px-4 py-3">
-        <Field label="月份">
+        <Field label="Month">
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />
         </Field>
         <div className="flex flex-wrap gap-1 pb-1">
           <button onClick={() => setFilter("")} className={cx("rounded px-2 py-1 text-xs", !filter ? "bg-slate-800 text-white" : "bg-slate-100")}>
-            全部 {data.drops.length}
+            All {data.drops.length}
           </button>
           {Object.entries(DROP_CHECK).map(([k, v]) => (
             <button key={k} onClick={() => setFilter(k)} className={cx("rounded px-2 py-1 text-xs", filter === k ? "bg-slate-800 text-white" : "bg-slate-100")}>
@@ -4484,40 +4488,40 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
         </div>
         <div className="ml-auto flex gap-2">
           <Btn onClick={() => setDraft({ dropDate: mytDate(), machineId: "", productCode: "", qty: 1 })}>
-            <Plus className="mr-1 inline h-4 w-4" />手动新增
+            <Plus className="mr-1 inline h-4 w-4" />Add manually
           </Btn>
         </div>
       </div>
 
       <div className="border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
-        核对规则：每笔 drop 用同一台机、同一个产品、drop 当天或之后的「取货口回收」纪录先进先出去抵。
-        超过 {data.overdueDays} 天没回收算逾期。Khai 到了取货口是空的，在群组发 <span className="font-mono">ZERO 机器 产品</span>。
-        {takenTotal > 0 && <span className="ml-1 font-medium text-red-700">本月不见了 {takenTotal} 件。</span>}
+        How it is checked: each drop is matched, oldest first, with “Collected from tray” records for the same machine and product on or after the drop date.
+        Not collected after {data.overdueDays} days counts as overdue. If Khai finds the tray empty, send <span className="font-mono">ZERO machine product</span> in the group.
+        {takenTotal > 0 && <span className="ml-1 font-medium text-red-700">{takenTotal} pcs missing this month.</span>}
       </div>
 
       {draft && (
         <div className="grid gap-2 border-b border-teal-200 bg-teal-50/40 p-4 sm:grid-cols-5">
-          <Field label="Drop 日期">
+          <Field label="Drop date">
             <input type="date" value={draft.dropDate} onChange={(e) => setDraft({ ...draft, dropDate: e.target.value })} className={inputCls} />
           </Field>
-          <Field label="机器">
+          <Field label="Machine">
             <select value={draft.machineId} onChange={(e) => setDraft({ ...draft, machineId: e.target.value })} className={inputCls}>
-              <option value="">— 选机器 —</option>
+              <option value="">— Choose machine —</option>
               {machines.filter((m) => m.status !== "retired").map((m) => <option key={m.id} value={m.machineId}>{m.locationName}</option>)}
             </select>
           </Field>
-          <Field label="产品">
+          <Field label="Product">
             <select value={draft.productCode} onChange={(e) => setDraft({ ...draft, productCode: e.target.value })} className={inputCls}>
-              <option value="">— 选产品 —</option>
+              <option value="">— Choose product —</option>
               {products.map((p) => <option key={p.code} value={p.code}>{p.code} · {p.name}</option>)}
             </select>
           </Field>
-          <Field label="数量">
+          <Field label="Qty">
             <input type="number" min="1" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} className={inputCls} />
           </Field>
           <div className="flex items-end justify-end gap-2">
-            <Btn onClick={() => setDraft(null)}>取消</Btn>
-            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>新增</Btn>
+            <Btn onClick={() => setDraft(null)}>Cancel</Btn>
+            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>Add</Btn>
           </div>
         </div>
       )}
@@ -4526,14 +4530,14 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-3 py-2">Drop 日期</th>
-              <th className="px-3 py-2">机器</th>
-              <th className="px-3 py-2">产品</th>
+              <th className="px-3 py-2">Drop date</th>
+              <th className="px-3 py-2">Machine</th>
+              <th className="px-3 py-2">Product</th>
               <th className="px-3 py-2 text-right">Drop</th>
-              <th className="px-3 py-2 text-right">已回收</th>
-              <th className="px-3 py-2 text-right">不见</th>
-              <th className="px-3 py-2">核对</th>
-              <th className="px-3 py-2">记录人</th>
+              <th className="px-3 py-2 text-right">Collected</th>
+              <th className="px-3 py-2 text-right">Missing</th>
+              <th className="px-3 py-2">Check</th>
+              <th className="px-3 py-2">Recorded by</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -4548,18 +4552,18 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
                 <td className={cx("px-3 py-2 text-right", d.taken ? "font-semibold text-red-700" : "")}>{d.taken || ""}</td>
                 <td className="px-3 py-2">
                   <Pill tone={DROP_CHECK[d.check].tone}>{DROP_CHECK[d.check].label}</Pill>
-                  {d.zeroConfirmed && <span className="ml-1 text-xs text-slate-500">（回报取货口空）</span>}
+                  {d.zeroConfirmed && <span className="ml-1 text-xs text-slate-500">(tray reported empty)</span>}
                 </td>
                 <td className="px-3 py-2 text-xs text-slate-500">{d.loggedBy}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">
                   {d.status !== "void" && !d.zeroConfirmed && ["pending", "overdue"].includes(d.check) && (
-                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: true }, "已标成取货口是空的")}>取货口空</Btn>
+                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: true }, "Marked tray as empty")}>Tray empty</Btn>
                   )}
                   {d.zeroConfirmed && (
-                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: false }, "已取消")}>取消空</Btn>
+                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: false }, "Cancelled")}>Undo empty</Btn>
                   )}
                   {d.status !== "void" && (
-                    <Btn variant="ghost" onClick={() => window.confirm("作废这笔 drop？") && patch(d, { status: "void" }, "已作废")}>
+                    <Btn variant="ghost" onClick={() => window.confirm("Void this drop?") && patch(d, { status: "void" }, "Voided")}>
                       <Trash2 className="h-4 w-4" />
                     </Btn>
                   )}
@@ -4568,7 +4572,7 @@ function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
             ))}
           </tbody>
         </table>
-        {!shown.length && <div className="px-4 py-8 text-center text-sm text-slate-500">没有 drop 纪录。</div>}
+        {!shown.length && <div className="px-4 py-8 text-center text-sm text-slate-500">No drop records.</div>}
       </div>
     </section>
   );
@@ -4580,14 +4584,14 @@ function ExpiryBars({ title, rows, label }) {
     <section className="rounded border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold">{title}</div>
       <div className="space-y-1.5 p-4">
-        {rows.length === 0 && <div className="text-sm text-slate-400">没有资料</div>}
+        {rows.length === 0 && <div className="text-sm text-slate-400">No data</div>}
         {rows.map((r) => (
           <div key={r.key} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm">
             <span className="truncate" title={label(r.key)}>{label(r.key)}</span>
             <div className="h-3 rounded bg-slate-100">
               <div className="h-3 rounded bg-teal-600" style={{ width: `${(r.cost / max) * 100}%` }} />
             </div>
-            <span className="text-right font-mono text-xs">{r.qty} 件 · {rm(r.cost)}</span>
+            <span className="text-right font-mono text-xs">{r.qty} pcs · {rm(r.cost)}</span>
           </div>
         ))}
       </div>
@@ -4618,36 +4622,36 @@ function ExpiryReport({ machineName, products, setErr }) {
   return (
     <div className="space-y-4">
       <section className="flex flex-wrap items-end gap-2 rounded border border-slate-200 bg-white px-4 py-3">
-        <Field label="从"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} /></Field>
-        <Field label="到"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></Field>
-        <Btn onClick={() => preset(7)}>最近 7 天</Btn>
-        <Btn onClick={() => { const r = monthRange(mytDate().slice(0, 7)); setFrom(r.from); setTo(r.to); }}>这个月</Btn>
+        <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} /></Field>
+        <Field label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></Field>
+        <Btn onClick={() => preset(7)}>Last 7 days</Btn>
+        <Btn onClick={() => { const r = monthRange(mytDate().slice(0, 7)); setFrom(r.from); setTo(r.to); }}>This month</Btn>
         {report && (
           <div className="ml-auto text-right">
-            <div className="text-xs text-slate-500">已确认的损耗</div>
-            <div className="text-lg font-semibold">{report.total.qty} 件 · {rm(report.total.cost)}</div>
+            <div className="text-xs text-slate-500">Confirmed loss</div>
+            <div className="text-lg font-semibold">{report.total.qty} pcs · {rm(report.total.cost)}</div>
           </div>
         )}
       </section>
       {report?.pendingReview > 0 && (
         <div className="flex gap-2 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          <AlertTriangle className="h-4 w-4 shrink-0" />还有 {report.pendingReview} 笔待确认，没有算进上面的数字。
+          <AlertTriangle className="h-4 w-4 shrink-0" />{report.pendingReview} records still to confirm. They are not included above.
         </div>
       )}
       {report && (
         <>
           <div className="grid gap-4 lg:grid-cols-3">
-            <ExpiryBars title="按机器" rows={report.byMachine} label={machineName} />
-            <ExpiryBars title="按产品" rows={report.byProduct} label={productName} />
-            <ExpiryBars title="按原因" rows={report.byReason} label={(k) => EXPIRY_REASON_LABEL[k] || k} />
+            <ExpiryBars title="By machine" rows={report.byMachine} label={machineName} />
+            <ExpiryBars title="By product" rows={report.byProduct} label={productName} />
+            <ExpiryBars title="By reason" rows={report.byReason} label={(k) => EXPIRY_REASON_LABEL[k] || k} />
           </div>
           <section className="rounded border border-slate-200 bg-white">
-            <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold">机器 × 产品（件数）</div>
+            <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold">Machine × product (pcs)</div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">机器</th>
+                    <th className="px-3 py-2">Machine</th>
                     {matrixProducts.map((p) => <th key={p} className="px-3 py-2 text-right">{p}</th>)}
                   </tr>
                 </thead>
@@ -4663,7 +4667,7 @@ function ExpiryReport({ machineName, products, setErr }) {
                   ))}
                 </tbody>
               </table>
-              {!matrixMachines.length && <div className="px-4 py-6 text-center text-sm text-slate-400">这段时间没有已确认的损耗。</div>}
+              {!matrixMachines.length && <div className="px-4 py-6 text-center text-sm text-slate-400">No confirmed loss in this period.</div>}
             </div>
           </section>
         </>
@@ -4676,26 +4680,26 @@ function ExpiryMessages({ messages, reload }) {
   return (
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex items-center border-b border-slate-200 px-4 py-2">
-        <div className="text-sm font-semibold">群组讯息（最近 200 则）</div>
+        <div className="text-sm font-semibold">Group messages (latest 200)</div>
         <Btn variant="ghost" className="ml-auto" onClick={reload}><RefreshCw className="h-4 w-4" /></Btn>
       </div>
       <div className="divide-y divide-slate-100">
         {messages.map((m) => (
           <div key={m.id} className="space-y-0.5 px-4 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="font-medium text-slate-700">{m.fromMe ? "（公司号码）" : m.senderName || m.sender}</span>
-              <span>{new Date(m.ts).toLocaleString()}</span>
+              <span className="font-medium text-slate-700">{m.fromMe ? "(company number)" : m.senderName || m.sender}</span>
+              <span>{new Date(m.ts).toLocaleString("en-GB")}</span>
               {m.hasMedia && (m.hasPhoto ? (
-                <a href={`/api/ops/media/${encodeURIComponent(m.id)}`} target="_blank" rel="noreferrer" className="text-teal-700 underline">照片</a>
-              ) : <Pill>照片</Pill>)}
-              <Pill>{{ command: "指令", ai: "AI 判读", ignored: "略过" }[m.kind]}</Pill>
+                <a href={`/api/ops/media/${encodeURIComponent(m.id)}`} target="_blank" rel="noreferrer" className="text-teal-700 underline">Photo</a>
+              ) : <Pill>Photo</Pill>)}
+              <Pill>{{ command: "Command", ai: "AI read", ignored: "Ignored" }[m.kind]}</Pill>
               {m.kind !== "ignored" && <Pill tone={OPS_OUTCOME[m.outcome].tone}>{OPS_OUTCOME[m.outcome].label}</Pill>}
             </div>
-            <div className="whitespace-pre-wrap">{m.body || <span className="text-slate-400">（只有照片）</span>}</div>
+            <div className="whitespace-pre-wrap">{m.body || <span className="text-slate-400">(photo only)</span>}</div>
             {m.detail && <div className="text-xs text-amber-800">{m.detail}</div>}
           </div>
         ))}
-        {!messages.length && <div className="px-4 py-8 text-center text-sm text-slate-500">还没有收到群组讯息。</div>}
+        {!messages.length && <div className="px-4 py-8 text-center text-sm text-slate-500">No group messages yet.</div>}
       </div>
     </section>
   );
@@ -4712,7 +4716,7 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
         method: "PUT",
         body: JSON.stringify({ products: rows.map((r) => ({ ...r, unitCost: Number(r.unitCost), shelfDays: Number(r.shelfDays) })) }),
       });
-      setToast("产品成本已保存");
+      setToast("Product costs saved");
       await reload();
     } catch (e) {
       setErr(e.message);
@@ -4723,17 +4727,17 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
     <section className="rounded border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
         <div>
-          <div className="text-sm font-semibold">产品与单位成本</div>
+          <div className="text-sm font-semibold">Products and unit cost</div>
           <p className="text-xs text-slate-500">
-            成本 = 材料 + 包装（不含人工）。别名是 driver 可能的写法，一行一个，群组指令与 AI 都用这份对。
+            Cost = ingredients + packaging (no labour). Aliases are the ways a driver may write it, one per line. Group commands and AI both use this list.
           </p>
         </div>
         {isAdmin && (
           <div className="ml-auto flex gap-2">
             <Btn onClick={() => setRows([...rows, { code: "", name: "", aliases: "", unitCost: 0, shelfDays: 0, active: true }])}>
-              <Plus className="mr-1 inline h-4 w-4" />新增产品
+              <Plus className="mr-1 inline h-4 w-4" />Add product
             </Btn>
-            <Btn variant="primary" onClick={save}>保存</Btn>
+            <Btn variant="primary" onClick={save}>Save</Btn>
           </div>
         )}
       </div>
@@ -4741,12 +4745,12 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-3 py-2">代码</th>
-              <th className="px-3 py-2">名称</th>
-              <th className="px-3 py-2">别名</th>
-              <th className="px-3 py-2 text-right">单位成本 RM</th>
-              <th className="px-3 py-2 text-right">保质期（天）</th>
-              <th className="px-3 py-2">使用中</th>
+              <th className="px-3 py-2">Code</th>
+              <th className="px-3 py-2">Name</th>
+              <th className="px-3 py-2">Aliases</th>
+              <th className="px-3 py-2 text-right">Unit cost RM</th>
+              <th className="px-3 py-2 text-right">Shelf life (days)</th>
+              <th className="px-3 py-2">In use</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -4766,7 +4770,7 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
                   {isAdmin ? (
                     <textarea rows={2} value={p.aliases} onChange={(e) => set(i, "aliases", e.target.value)} className={cx(inputCls, "text-xs")} />
                   ) : (
-                    <span className="text-xs text-slate-500">{String(p.aliases || "").split("\n").filter(Boolean).join("、")}</span>
+                    <span className="text-xs text-slate-500">{String(p.aliases || "").split("\n").filter(Boolean).join(", ")}</span>
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -4791,7 +4795,7 @@ function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
           </tbody>
         </table>
       </div>
-      {!isAdmin && <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">只有 admin 能改成本。</div>}
+      {!isAdmin && <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Only admins can change costs.</div>}
     </section>
   );
 }
@@ -4828,20 +4832,20 @@ function ExpiryIssues({ machines, machineName, msgById, setToast, setErr, onChan
   return (
     <div className="space-y-3">
       <section className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white px-4 py-3">
-        {[["outstanding", "未结案"], ["all", "最近 30 天全部"]].map(([k, v]) => (
+        {[["outstanding", "Open"], ["all", "All, last 30 days"]].map(([k, v]) => (
           <button key={k} onClick={() => setFilter(k)} className={cx("rounded px-3 py-1 text-sm", filter === k ? "bg-slate-800 text-white" : "bg-slate-100")}>
             {v}
           </button>
         ))}
         <span className="ml-auto text-xs text-slate-500">
-          群组里回 <span className="font-mono">HABIS #12</span>（没货）/ <span className="font-mono">ISI #12</span>（已补）/ <span className="font-mono">OK #12</span>（误报）也一样。
+          Replying in the group also works: <span className="font-mono">HABIS #12</span> (no stock) / <span className="font-mono">ISI #12</span> (restocked) / <span className="font-mono">OK #12</span> (false alarm).
         </span>
       </section>
 
       {!issues.length && (
         <section className="rounded border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
           <Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />
-          {filter === "outstanding" ? "没有未结案的机器问题。" : "最近 30 天没有机器问题。"}
+          {filter === "outstanding" ? "No open machine issues." : "No machine issues in the last 30 days."}
         </section>
       )}
 
@@ -4853,10 +4857,10 @@ function ExpiryIssues({ machines, machineName, msgById, setToast, setErr, onChan
           <section key={i.id} className={cx("rounded border bg-white", i.status === "no_stock" ? "border-red-200" : live ? "border-amber-200" : "border-slate-200")}>
             <div className="flex flex-col gap-4 p-4 sm:flex-row">
               {src?.hasPhoto && (
-                <a href={`/api/ops/media/${encodeURIComponent(src.id)}`} target="_blank" rel="noreferrer" className="shrink-0" title="点开看原图">
+                <a href={`/api/ops/media/${encodeURIComponent(src.id)}`} target="_blank" rel="noreferrer" className="shrink-0" title="Click to see the original">
                   <img
                     src={`/api/ops/media/${encodeURIComponent(src.id)}`}
-                    alt="机器照片"
+                    alt="Machine photo"
                     loading="lazy"
                     className="h-40 w-40 rounded border border-slate-200 bg-slate-50 object-contain"
                   />
@@ -4874,27 +4878,27 @@ function ExpiryIssues({ machines, machineName, msgById, setToast, setErr, onChan
                   ) : (
                     <select
                       value=""
-                      onChange={(e) => patch(i, { machineId: e.target.value }, "已补上机器")}
+                      onChange={(e) => patch(i, { machineId: e.target.value }, "Machine filled in")}
                       className={cx(inputCls, "w-48 border-amber-400")}
                     >
-                      <option value="">{i.machineText ? `「${i.machineText}」是哪台？` : "看不出机器，选一台"}</option>
+                      <option value="">{i.machineText ? `Which machine is “${i.machineText}”?` : "Machine unclear, choose one"}</option>
                       {machines.filter((m) => m.status !== "retired").map((m) => <option key={m.id} value={m.machineId}>{m.locationName}</option>)}
                     </select>
                   )}
                   <span>{ISSUE_TYPE_LABEL[i.issueType]}</span>
-                  {i.slot && <span>货道 <span className="font-mono">{i.slot}</span></span>}
-                  {i.productText && <span className="text-slate-600">原本放：{i.productText}</span>}
+                  {i.slot && <span>Slot <span className="font-mono">{i.slot}</span></span>}
+                  {i.productText && <span className="text-slate-600">Usually holds: {i.productText}</span>}
                 </div>
                 {i.detail && <div className="text-xs text-slate-500">{i.detail}</div>}
-                {!live && i.updatedBy && <div className="text-xs text-slate-400">由 {i.updatedBy} 结案</div>}
+                {!live && i.updatedBy && <div className="text-xs text-slate-400">Closed by {i.updatedBy}</div>}
               </div>
               {live && (
                 <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
                   {i.status === "open" && (
-                    <Btn variant="danger" disabled={busy === i.id} onClick={() => patch(i, { status: "no_stock" }, `#${i.no} 标成没货`)}>没货</Btn>
+                    <Btn variant="danger" disabled={busy === i.id} onClick={() => patch(i, { status: "no_stock" }, `#${i.no} marked no stock`)}>No stock</Btn>
                   )}
-                  <Btn variant="primary" disabled={busy === i.id} onClick={() => patch(i, { status: "restocked" }, `#${i.no} 已补货`)}>已补货</Btn>
-                  <Btn disabled={busy === i.id} onClick={() => patch(i, { status: "false_alarm" }, `#${i.no} 标成误报`)}>误报</Btn>
+                  <Btn variant="primary" disabled={busy === i.id} onClick={() => patch(i, { status: "restocked" }, `#${i.no} restocked`)}>Restocked</Btn>
+                  <Btn disabled={busy === i.id} onClick={() => patch(i, { status: "false_alarm" }, `#${i.no} marked false alarm`)}>False alarm</Btn>
                 </div>
               )}
             </div>

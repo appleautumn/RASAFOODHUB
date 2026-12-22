@@ -45,13 +45,13 @@ const sameTags = (a = [], b = []) =>
  * 要让他一眼知道是哪一位顾客被别人改过，才知道该去看谁。
  */
 const describe = (c) =>
-  String(c && (c.name || c.whatsapp) || "").trim() || `顾客 ${c && c.id}`;
+  String(c && (c.name || c.whatsapp) || "").trim() || `Customer ${c && c.id}`;
 
 // 设定分区的中文名。同理，「automation」对员工也不是人话。
 const SECTION_LABEL = {
-  ai: "AI 知识库",
-  automation: "自动化设定",
-  campaigns: "群发名单",
+  ai: "AI knowledge",
+  automation: "Automation settings",
+  campaigns: "Campaign list",
 };
 
 export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(globalThis) } = {}) {
@@ -111,7 +111,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
       });
       if (cursor) qs.set("cursor", cursor);
       const r = await api(`/api/customers?${qs}`);
-      if (!r.ok) throw new Error(`读取顾客失败：HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`Could not load customers: HTTP ${r.status}`);
       all.push(...(r.body.customers || []));
       cursor = r.body.nextCursor || null;
     } while (cursor);
@@ -124,7 +124,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
 
   async function loadActivities() {
     const r = await api("/api/activities?limit=800");
-    if (!r.ok) throw new Error(`读取活动纪录失败：HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`Could not load activity: HTTP ${r.status}`);
     const activities = r.body.activities || [];
     snapshot.activityIds = new Set(activities.map((a) => a.id));
     return activities;
@@ -132,7 +132,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
 
   async function loadApps() {
     const r = await api(`/api/settings?keys=${APP_SECTIONS.map(settingKey).join(",")}`);
-    if (!r.ok) throw new Error(`读取设定失败：HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`Could not load settings: HTTP ${r.status}`);
     const settings = r.body.settings || {};
     const apps = {};
     snapshot.settings.clear();
@@ -184,7 +184,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
           method: "POST",
           body: JSON.stringify({ customer: c }),
         });
-        if (!r.ok) throw new Error(`新增顾客失败：HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`Could not add customer: HTTP ${r.status}`);
         remember(r.body.customer);
         continue;
       }
@@ -214,7 +214,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
         if (r.body && r.body.current) remember(r.body.current);
         continue;
       }
-      if (!r.ok) throw new Error(`更新顾客失败：HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`Could not update customer: HTTP ${r.status}`);
       remember(r.body.customer);
     }
 
@@ -232,11 +232,11 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
 
     if (conflicts.length) {
       // 讯息给人看，所以讲名字；err.conflicts 给程式用，所以是 id。
-      const names = conflicts.slice(0, 3).map((c) => c.name).join("、");
-      const more = conflicts.length > 3 ? ` 等 ${conflicts.length} 位` : "";
+      const names = conflicts.slice(0, 3).map((c) => c.name).join(", ");
+      const more = conflicts.length > 3 ? ` and others (${conflicts.length} in total)` : "";
       const err = new Error(
-        `${names}${more}已经被其他同事改过了，你刚才对${conflicts.length > 1 ? "他们" : "他"}的修改没有存进去。` +
-          `请重新载入拿到最新资料，再改一次。`
+        `${names}${more}: already changed by a colleague, so your last change was not saved. ` +
+          `Reload to get the latest data, then make the change again.`
       );
       err.code = "conflict";
       err.conflicts = conflicts.map((c) => c.id);
@@ -255,7 +255,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
       method: "POST",
       body: JSON.stringify({ activities: [...fresh].reverse() }),
     });
-    if (!r.ok) throw new Error(`写入活动纪录失败：HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`Could not save activity: HTTP ${r.status}`);
     for (const a of fresh) snapshot.activityIds.add(a.id);
   }
 
@@ -278,13 +278,13 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
           });
         }
         const err = new Error(
-          `「${SECTION_LABEL[section] || section}」已经被其他同事改过了，你刚才的修改没有存进去。` +
-            `请重新载入拿到最新资料，再改一次。`
+          `“${SECTION_LABEL[section] || section}” was already changed by a colleague, so your last change was not saved. ` +
+            `Reload to get the latest data, then make the change again.`
         );
         err.code = "conflict";
         throw err;
       }
-      if (!r.ok) throw new Error(`写入设定失败：HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`Could not save settings: HTTP ${r.status}`);
       snapshot.settings.set(section, { value, updatedAt: r.body.updatedAt });
     }
   }
@@ -306,7 +306,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
         // 没存过就回 null —— 跟原本 404 的行为一样，页面会用预设值开场
         return apps ? { key, value: JSON.stringify(apps) } : null;
       }
-      throw new Error(`storage.get 不认得这个 key：${key}`);
+      throw new Error(`storage.get does not know this key: ${key}`);
     },
 
     async set(key, value) {
@@ -323,7 +323,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
         await saveApps(data || {});
         return { ok: true, key };
       }
-      throw new Error(`storage.set 不认得这个 key：${key}`);
+      throw new Error(`storage.set does not know this key: ${key}`);
     },
 
     async delete(key) {
@@ -347,7 +347,7 @@ export function createStorageClient({ fetch: fetchImpl = globalThis.fetch.bind(g
         snapshot.settings.clear();
         return;
       }
-      throw new Error(`storage.delete 不认得这个 key：${key}`);
+      throw new Error(`storage.delete does not know this key: ${key}`);
     },
 
     /** 测试与除错用，页面不会碰 */

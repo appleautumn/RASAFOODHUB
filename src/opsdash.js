@@ -182,30 +182,30 @@ export async function importBundle(db, bundle, actor) {
   const stmts = [], counts = {};
   const put = (sql, coll, id, data) => {
     const text = JSON.stringify(data);
-    if (text.length > MAX_DOC) throw new Error(`${coll}/${id} 太大`);
+    if (text.length > MAX_DOC) throw new Error(`${coll}/${id} is too large`);
     stmts.push(db.prepare(sql).bind(coll, id, text, now, actor));
   };
   for (const [name, rows] of Object.entries(datasets)) {
-    if (!DATASETS.includes(name)) throw new Error(`不认识的资料：${name}`);
-    if (!Array.isArray(rows) || !rows.every(isObject)) throw new Error(`${name} 要是一列一列的资料`);
-    if (!rows.length) throw new Error(`${name} 是空的，没有汇入`);
+    if (!DATASETS.includes(name)) throw new Error(`Unknown data: ${name}`);
+    if (!Array.isArray(rows) || !rows.every(isObject)) throw new Error(`${name} must be a list of rows`);
+    if (!rows.length) throw new Error(`${name} is empty, nothing was imported`);
     put(UPSERT, "dataset", name, { rows });
     counts[name] = rows.length;
   }
   for (const [coll, byId] of Object.entries(docs)) {
-    if (coll !== "sales" && !EDITABLE.has(coll)) throw new Error(`不认识的资料：${coll}`);
-    if (!isObject(byId)) throw new Error(`${coll} 格式不对`);
+    if (coll !== "sales" && !EDITABLE.has(coll)) throw new Error(`Unknown data: ${coll}`);
+    if (!isObject(byId)) throw new Error(`${coll} has the wrong format`);
     for (const [id, data] of Object.entries(byId)) {
-      if (!ID_RE.test(id) || !isObject(data)) throw new Error(`${coll}/${id} 格式不对`);
+      if (!ID_RE.test(id) || !isObject(data)) throw new Error(`${coll}/${id} has the wrong format`);
       if (coll === "sales") {
         const okRow = (r) => isObject(r) && r.p && Number.isFinite(+r.a) && Number.isFinite(+r.n);
-        if (!DAY_RE.test(id) || !Array.isArray(data.rows) || !data.rows.every(okRow)) throw new Error(`sales/${id} 格式不对`);
+        if (!DAY_RE.test(id) || !Array.isArray(data.rows) || !data.rows.every(okRow)) throw new Error(`sales/${id} has the wrong format`);
       }
       put(coll === "sales" ? UPSERT : INSERT_NEW, coll, id, data);
       counts[coll] = (counts[coll] || 0) + 1;
     }
   }
-  if (!stmts.length) throw new Error("档案里没有可以汇入的资料");
+  if (!stmts.length) throw new Error("The file has nothing to import");
   await db.batch(stmts); // 一次成功或全部不算
   return counts;
 }
@@ -230,9 +230,9 @@ export async function handleOpsDashApi(request, env, url, user) {
   }
 
   if (seg[2] === "import" && seg.length === 3 && method === "POST") {
-    if (!isAdmin) return bad("forbidden", 403, "需要 admin 角色");
+    if (!isAdmin) return bad("forbidden", 403, "Admin role required");
     const bundle = await readObject(request, MAX_BODY);
-    if (!bundle) return bad("bad_json", 400, "不是正确的 JSON，或档案太大");
+    if (!bundle) return bad("bad_json", 400, "Not valid JSON, or the file is too large");
     try {
       return json({ ok: true, imported: await importBundle(db, bundle, actor) });
     } catch (e) {

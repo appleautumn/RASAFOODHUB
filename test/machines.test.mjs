@@ -112,7 +112,7 @@ test("读不懂的行讲出来，不要默默吞掉", () => {
   assert.equal(machines.length, 1);
   assert.equal(errors.length, 2);
   assert.equal(errors[0].line, 1);
-  assert.match(errors[1].reason, /机号/);
+  assert.match(errors[1].reason, /machine ID/);
 });
 
 test("同一机号贴两次：后面的赢，而且会讲", () => {
@@ -230,7 +230,7 @@ test("顾客讲了地方，机号与点位自动填上", async () => {
   const row = await db.prepare("SELECT machine_id, location_name FROM customers WHERE id = ?").bind(r.customerId).first();
   assert.equal(row.machine_id, "RFH012");
   assert.equal(row.location_name, "Hospital Selayang Lobby");
-  assert.match(await notesOf(db, r.customerId), /对到机器：RFH012/);
+  assert.match(await notesOf(db, r.customerId), /Machine found .*: RFH012/);
 });
 
 test("对到不只一台就不填，留一条 note 提醒要问", async () => {
@@ -239,7 +239,7 @@ test("对到不只一台就不填，留一条 note 提醒要问", async () => {
   const r = await ingestMessage(db, wa({ text: "kat taman melawati" }));
   const row = await db.prepare("SELECT machine_id FROM customers WHERE id = ?").bind(r.customerId).first();
   assert.equal(row.machine_id, "");
-  assert.match(await notesOf(db, r.customerId), /不只一台/);
+  assert.match(await notesOf(db, r.customerId), /more than one machine/);
 });
 
 test("顾客自己填的机号不在清单里，会被点出来", async () => {
@@ -248,14 +248,14 @@ test("顾客自己填的机号不在清单里，会被点出来", async () => {
   const r = await ingestMessage(db, wa({ text: "ID Machine : RFH999\nItem no : 3" }));
   const row = await db.prepare("SELECT machine_id FROM customers WHERE id = ?").bind(r.customerId).first();
   assert.equal(row.machine_id, "RFH999", "顾客填的还是要留着，不能默默丢掉");
-  assert.match(await notesOf(db, r.customerId), /不在机器清单里/);
+  assert.match(await notesOf(db, r.customerId), /not in the machine list/);
 });
 
 test("顾客填的机号在清单里就不啰嗦", async () => {
   const db = createTestDb();
   seedFleet(db);
   const r = await ingestMessage(db, wa({ text: "ID Machine : rfh012" }));
-  assert.doesNotMatch(await notesOf(db, r.customerId), /不在机器清单里/);
+  assert.doesNotMatch(await notesOf(db, r.customerId), /not in the machine list/);
 });
 
 test("机器清单是空的时候，收讯完全不受影响", async () => {

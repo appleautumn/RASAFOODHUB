@@ -105,7 +105,7 @@ export async function handleApi(request, env, url, user) {
     // DELETE /api/customers —— 整个清空（前端的 resetAll）
     // 清掉的是全公司的顾客与对话，救不回来 —— 只有 admin
     if (seg.length === 2 && method === "DELETE") {
-      if (user?.role !== "admin") return json({ ok: false, error: "forbidden", detail: "需要 admin 角色" }, 403);
+      if (user?.role !== "admin") return json({ ok: false, error: "forbidden", detail: "Admin role required" }, 403);
       await db.prepare("DELETE FROM customers").run();
       return json({ ok: true });
     }

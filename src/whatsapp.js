@@ -298,11 +298,11 @@ async function applyReceipt(db, customerId, media, env) {
   });
 
   if (!scan.ok) {
-    await addNote(db, customerId, `收据没读成（${scan.error}）：这张要人自己看。`);
+    await addNote(db, customerId, `Receipt could not be read (${scan.error}). Please check it yourself.`);
     return { receipt: { ok: false, error: scan.error }, filled: [] };
   }
   if (!scan.readable) {
-    await addNote(db, customerId, `收据读不清楚：${scan.reason}。可以请顾客重拍。`);
+    await addNote(db, customerId, `Receipt unclear: ${scan.reason}. You can ask the customer to retake it.`);
     return { receipt: { ok: true, readable: false, reason: scan.reason }, filled: [] };
   }
 
@@ -314,7 +314,7 @@ async function applyReceipt(db, customerId, media, env) {
 
   const keys = Object.keys(usable);
   if (!keys.length) {
-    await addNote(db, customerId, "收据读得到，但日期 / 时间 / 金额一项都没读出来。要人看一下。");
+    await addNote(db, customerId, "Receipt was readable, but no date / time / amount was found. Please check it.");
     return { receipt: { ok: true, readable: true, fields: {} }, filled: [] };
   }
 
@@ -329,8 +329,8 @@ async function applyReceipt(db, customerId, media, env) {
   // 读到了但栏位已经有值：还是要留纪录，而且要逐项标出哪些没写进去 ——
   // 「模型读到的」跟「表上写的」不一样的时候，看 note 的人要一眼看得出来。
   const read = keys
-    .map((k) => `${k}=${usable[k]}${k in changes ? "" : "（未覆盖）"}`)
-    .join("、");
+    .map((k) => `${k}=${usable[k]}${k in changes ? "" : " (not overwritten)"}`)
+    .join(", ");
 
   if (changed.length) {
     const sets = changed.map((k) => `${RECEIPT_COLUMNS[k]} = ?`);
@@ -340,7 +340,7 @@ async function applyReceipt(db, customerId, media, env) {
     await db.prepare(`UPDATE customers SET ${sets.join(", ")} WHERE id = ?`).bind(...binds, customerId).run();
   }
 
-  await addNote(db, customerId, `系统从收据读到：${read}`);
+  await addNote(db, customerId, `Read from receipt: ${read}`);
   return { receipt: { ok: true, readable: true, fields: usable }, filled: changed };
 }
 
@@ -375,7 +375,7 @@ async function applyMachineMatch(db, customerId, text, filledMachineId) {
   if (filledMachineId) {
     const known = machines.some((m) => normalizeId(m.machineId) === normalizeId(filledMachineId));
     if (!known) {
-      await addNote(db, customerId, `顾客填的机号「${filledMachineId}」不在机器清单里。可能打错了，核实前先确认一下。`);
+      await addNote(db, customerId, `The machine ID the customer gave, “${filledMachineId}”, is not in the machine list. It may be a typo. Confirm it before verifying.`);
     }
     return { filled: [] };
   }
@@ -388,8 +388,8 @@ async function applyMachineMatch(db, customerId, text, filledMachineId) {
   const { machine, candidates, by } = matchMachine(text, machines);
   if (!machine) {
     if (candidates.length > 1) {
-      const names = candidates.map((m) => `${m.machineId}（${m.locationName}）`).join("、");
-      await addNote(db, customerId, `顾客讲的地方对到不只一台：${names}。要问一句是哪一台。`);
+      const names = candidates.map((m) => `${m.machineId} (${m.locationName})`).join(", ");
+      await addNote(db, customerId, `The place the customer mentioned matches more than one machine: ${names}. Ask which one.`);
     }
     return { filled: [] };
   }
@@ -400,7 +400,7 @@ async function applyMachineMatch(db, customerId, text, filledMachineId) {
     .run();
   await addNote(
     db, customerId,
-    `系统从顾客讯息对到机器：${machine.machineId}（${machine.locationName}），依据是${by === "machine_id" ? "机号" : "点位名称"}。`
+    `Machine found from the customer's message: ${machine.machineId} (${machine.locationName}), based on the ${by === "machine_id" ? "machine ID" : "location name"}.`
   );
   return { filled: ["machineId", "locationName"] };
 }
@@ -455,7 +455,7 @@ async function applyIntake(db, customerId, text) {
       .run();
   }
 
-  await addNote(db, customerId, "系统从顾客讯息读到：" + keys.map((k) => `${k}=${changes[k]}`).join("、"));
+  await addNote(db, customerId, "Read from the customer's message: " + keys.map((k) => `${k}=${changes[k]}`).join(", "));
 
   return { filled: keys, changes };
 }
@@ -581,7 +581,7 @@ async function checkSecret(request, env) {
         {
           ok: false,
           error: "bridge_not_configured",
-          detail: "WA_BRIDGE_SECRET 没设定，WhatsApp 桥接端点目前是关闭的。",
+          detail: "WA_BRIDGE_SECRET is not set, so the WhatsApp bridge endpoint is off.",
           hint: "npx wrangler secret put WA_BRIDGE_SECRET",
         },
         503
@@ -624,7 +624,7 @@ async function callBridge(env, path, init = {}) {
         {
           ok: false,
           error: "bridge_not_configured",
-          detail: "WA_BRIDGE_URL 或 WA_BRIDGE_SECRET 没设定，桥接机还没接上。",
+          detail: "WA_BRIDGE_URL or WA_BRIDGE_SECRET is not set. The bridge is not connected.",
           hint: "npx wrangler secret put WA_BRIDGE_URL / WA_BRIDGE_SECRET",
         },
         503
@@ -718,7 +718,7 @@ export async function handleWhatsAppAdmin(request, env, url) {
         connected: false,
         waiting: true,
         state: body.state ?? "unknown",
-        detail: "桥接机还没产生 QR，稍等一下再试。",
+        detail: "The bridge has not created a QR yet. Try again shortly.",
       });
     }
     return jsonResponse(
@@ -768,7 +768,7 @@ export async function handleWhatsAppAdmin(request, env, url) {
       sent: true,
       id: sent.id,
       to: normalizePhone(to),
-      detail: "已请桥接机送出。这则会经由 webhook 回来，自动记进对话纪录。",
+      detail: "Handed to the bridge. It comes back through the webhook and is saved in the conversation.",
     });
   }
 
@@ -799,7 +799,7 @@ export async function handleWhatsApp(request, env, url) {
       ok: true,
       connected: false,
       state: "not_connected",
-      detail: "阶段 A：Worker 这端已就绪，桥接机还没接上。",
+      detail: "The Worker is ready, but the bridge is not connected yet.",
     });
   }
 
@@ -860,7 +860,7 @@ export async function handleWhatsApp(request, env, url) {
         {
           ok: false,
           error: "customer_has_no_phone",
-          detail: `${customerId} 只有隐藏 ID（${customer.phone_raw}），没有可拨的号码。`,
+          detail: `${customerId} only has a hidden ID (${customer.phone_raw}), with no usable number.`,
         },
         409
       );
@@ -868,7 +868,7 @@ export async function handleWhatsApp(request, env, url) {
     // 合并掉的顾客不该再收到讯息 —— 那会送到一个已经不用的对话
     if (customer.merged_into) {
       return jsonResponse(
-        { ok: false, error: "customer_merged", detail: `已合并到 ${customer.merged_into}` },
+        { ok: false, error: "customer_merged", detail: `Merged into ${customer.merged_into}` },
         409
       );
     }

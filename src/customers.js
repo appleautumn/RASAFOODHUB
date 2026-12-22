@@ -345,7 +345,7 @@ export async function createCustomer(db, input, actorEmail) {
   if (existing) {
     return {
       ok: false, status: 409, error: "already_exists",
-      detail: `顾客 ${id} 已经存在。要改资料请用 PATCH。`,
+      detail: `Customer ${id} already exists. Use PATCH to change it.`,
       current: await getCustomerRow(db, id),
     };
   }
@@ -385,7 +385,7 @@ export async function createCustomer(db, input, actorEmail) {
 export async function patchCustomer(db, id, patch, expectedUpdatedAt, actorEmail) {
   if (!expectedUpdatedAt) {
     return { ok: false, status: 400, error: "updated_at_required",
-             detail: "PATCH 必须带上读取时拿到的 updatedAt，否则挡不住互相覆盖" };
+             detail: "PATCH must include the updatedAt you read, to prevent overwriting each other" };
   }
 
   const { sets, binds } = pickAssignments(patch);
@@ -412,7 +412,7 @@ export async function patchCustomer(db, id, patch, expectedUpdatedAt, actorEmail
       ok: false,
       status: 409,
       error: "conflict",
-      detail: "这笔资料在你读取之后被别人改过了，请重新载入再改一次",
+      detail: "Someone changed this record after you loaded it. Reload and try again",
       current: row,
     };
   }

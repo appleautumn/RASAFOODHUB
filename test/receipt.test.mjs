@@ -168,7 +168,7 @@ test("收据进来，读出来的值写进个案，图片不留", async () => {
   assert.equal(stored.body.includes(B64), false);
   const note = await one(db, `SELECT body FROM notes WHERE customer_id = '${r.customerId}'`);
   assert.equal(note.body.includes(B64), false);
-  assert.match(note.body, /系统从收据读到/);
+  assert.match(note.body, /Read from receipt/);
 });
 
 test("没设 API key 时收讯照常，只留一条 note", async () => {
@@ -177,7 +177,7 @@ test("没设 API key 时收讯照常，只留一条 note", async () => {
   assert.equal(r.status, "stored", "读不成收据不该让讯息掉了");
   assert.equal(r.receipt.ok, false);
   const note = await one(db, `SELECT body FROM notes WHERE customer_id = '${r.customerId}'`);
-  assert.match(note.body, /要人自己看/);
+  assert.match(note.body, /check it yourself/);
 });
 
 test("已经有值的收据栏位不会被模型读到的值盖掉", async () => {
@@ -198,7 +198,7 @@ test("已经有值的收据栏位不会被模型读到的值盖掉", async () =>
 
   const notes = db.prepare(`SELECT body FROM notes WHERE customer_id = ? ORDER BY seq`).bind(first.customerId);
   const all = (await notes.all()).results.map((n) => n.body).join("\n");
-  assert.match(all, /receiptAmount=5\.50（未覆盖）/, "模型读到但没写进去的值，note 要标出来");
+  assert.match(all, /receiptAmount=5\.50 \(not overwritten\)/, "模型读到但没写进去的值，note 要标出来");
 });
 
 test("我们自己发出去的图片不会被读", async () => {
