@@ -16,6 +16,7 @@ import { extractIntake } from "./intake.js";
 import { mergeIntake } from "./casefile.js";
 import { readReceipt } from "./receipt.js";
 import { matchMachine, listMachines } from "./machines.js";
+import { ingestOpsMessage } from "./expiry.js";
 
 const PLATFORM = "whatsapp";
 /** 系统写入的 actor。不要伪装成人 —— 团队活动页要分得出来是机器写的。 */
@@ -660,7 +661,7 @@ async function callBridge(env, path, init = {}) {
  * 一定要记下来：我们送出的讯息，平台稍后会以 fromMe 的形式再推回来一次，
  * 用同一个 id 写入才会被 platform_msg_id 的 UNIQUE 挡掉，不会变成两笔。
  */
-async function sendViaBridge(env, { to, body }) {
+export async function sendViaBridge(env, { to, body }) {
   const call = await callBridge(env, "/send", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -813,8 +814,17 @@ export async function handleWhatsApp(request, env, url) {
         : [];
     if (list.length === 0) return jsonResponse({ ok: false, error: "no_messages" }, 400);
 
+    // 群组讯息（只有 WA_OPS_GROUPS 放行的内部营运群组会进来）走 Expiry 模组，
+    // 不会变成顾客 —— 群组 JID 不是电话号码，丢进 ingestMessage 只会开出一位假顾客。
+    const isGroup = (item) => item?.group === true || String(item?.from || "").toLowerCase().endsWith("@g.us");
     const results = [];
-    for (const item of list) results.push(await ingestMessage(env.DB, item, env));
+    for (const item of list) {
+      results.push(
+        isGroup(item)
+          ? await ingestOpsMessage(env.DB, item, env, { send: sendViaBridge })
+          : await ingestMessage(env.DB, item, env)
+      );
+    }
 
     const count = (s) => results.filter((r) => r.status === s).length;
     return jsonResponse({

@@ -1,0 +1,80 @@
+<div class="rd" lang="en">
+<header><h1>Rasa Daily Operations</h1><p class="mu">Expired records up to <span data-draw="last">—</span>.</p></header>
+<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="today" aria-selected="true">Today</button><button type="button" role="tab" data-tab="calendar" aria-selected="false">Driver calendar</button><button type="button" role="tab" data-tab="machines" aria-selected="false">Machine history</button></div>
+<div class="tab" id="today">
+<section class="card" id="top5" data-embeddable><h2>5 key points today</h2><ol class="hl" data-draw="hl" data-source="highlights"></ol></section>
+<section class="card" id="sale" data-embeddable><h2>Sales by machine</h2>
+<div class="ctl"><select class="dash-select" data-draw="sday" aria-label="Choose date" data-source="sale_day"></select></div>
+<div class="nums"><div><div class="big" data-draw="stot">—</div><p class="mu">Total sales</p></div><div><div class="big" data-draw="slow">—</div><p class="mu">machines with very low or no sales</p></div><div><div class="big" data-draw="sbad">—</div><p class="mu">problem transactions not handled yet (“No Action” in Vendsys)</p></div></div>
+<div class="sc" style="margin-top:16px"><table data-source="sale_m" data-row-key="key"><thead><tr><th data-field="place">Machine</th><th class="n" data-field="sale">Sale RM</th><th class="n" data-field="usual">Usual RM</th><th class="n" data-field="diff">Diff %</th><th class="n" data-field="qty">Qty</th><th class="n" data-field="bad">Problems</th><th data-field="sys">System</th></tr></thead><tbody data-draw="stab"></tbody></table></div>
+<p class="mu" style="margin-top:8px">“Usual” is the average of the last 4 same weekdays. Machines at less than half their usual are listed first. Updated to <span data-draw="sat">—</span>.</p>
+<p class="mu">Machines with no sales in TCN or Vendsys: <span data-draw="snone">—</span>.</p></section>
+<section class="card" id="expired" data-embeddable><h2>Expired quantity and value</h2>
+<div class="ctl" role="group" aria-label="Period"><button type="button" data-g="D" aria-pressed="true">Daily</button><button type="button" data-g="W" aria-pressed="false">Weekly</button><button type="button" data-g="M" aria-pressed="false">Monthly</button><button type="button" data-g="Y" aria-pressed="false">Yearly</button><select class="dash-select" data-draw="per" aria-label="Choose date" data-source="by_period"></select></div>
+<div class="nums"><div><div class="big" data-draw="q">—</div><p class="mu">Qty</p></div><div><div class="big" data-draw="v">—</div><p class="mu">Value (at cost)</p></div><div><div class="big" data-draw="c">—</div><p class="mu">Value vs previous recorded period</p></div></div>
+<h3 class="sub">Wastage by machine (pcs)</h3>
+<div class="sc"><table class="mx" data-draw="mx" data-source="exp_matrix" data-row-key="key"></table></div>
+<p class="mu" style="margin-top:8px">Expired records confirmed on the Expiry page are counted here by machine. Drive only has daily totals, so “Not assigned” is the quantity with no machine recorded.</p>
+<h3 class="sub">By product</h3><div class="sc"><table data-source="by_product" data-row-key="key"><thead><tr><th data-field="product">Product</th><th class="n" data-field="qty">Qty</th><th class="n" data-field="value">RM</th></tr></thead><tbody data-draw="prod"></tbody></table></div>
+<p class="mu" style="margin-top:12px">Missing days have no record in Drive; that does not mean nothing expired. Yearly covers August 2026 onwards only. Ready-to-eat unit costs come from “产品成本” on the Expiry page (ingredients and packaging, no labour). Buns use the SQL cost list.</p></section>
+<section class="card" id="expired-entry"><h2>Record expired items by machine</h2>
+<div class="ctl"><label>Date<input type="date" id="x-date" min="2026-01-01" max="2035-12-31"></label><label>Add machine<select class="dash-select" data-draw="xadd" data-source="fleet"></select></label></div>
+<div class="sc"><table class="mx" data-draw="xgrid"></table></div>
+<div class="row" style="margin-top:12px"><button type="button" class="btn pri" id="x-save">Save</button><span class="mu" data-draw="xmsg"></span></div>
+<p class="mu" style="margin-top:8px">Machines follow the driver schedule for that day. Leave blank if nothing expired. A grey “WA” number is already recorded from the WhatsApp group, so do not type it again.</p>
+<details style="margin-top:12px"><summary>Add another item to monitor</summary><div class="form" style="margin-top:12px"><div class="two"><label>Short code<input type="text" id="i-code" maxlength="10" placeholder="e.g. OG"></label><label>Full name<input type="text" id="i-name" placeholder="e.g. Onigiri"></label><label>Unit cost RM<input type="number" id="i-cost" min="0" step="0.01"></label></div>
+<div class="row"><button type="button" class="btn pri" id="i-save">Add item</button></div><p class="err" id="i-err" hidden>Please fill in the short code, full name and unit cost. The code and name must not already exist.</p></div></details></section>
+<section class="card" id="slots" data-embeddable><h2>Slots to change capacity</h2><p class="mu" style="margin-bottom:12px">Based on topup lists only, not checked against sales yet. Ready-to-eat not included. Please check before changing capacity.</p>
+<div class="ctl" role="group" aria-label="Suggestion type"><button type="button" data-a="raise" aria-pressed="true">Consider raising</button><button type="button" data-a="lower" aria-pressed="false">Consider lowering</button></div>
+<div class="sc"><table data-source="slots" data-row-key="key"><thead><tr><th data-field="machine">Machine</th><th data-field="product">Product</th><th class="n" data-field="capacity">Current capacity</th><th data-field="reason">Reason</th></tr></thead><tbody data-draw="slots"></tbody></table></div></section>
+<section class="card" id="soldout" data-embeddable><h2>Products sold out before restock</h2><div class="sc"><table data-source="soldout" data-row-key="machine"><thead><tr><th data-field="machine">Machine</th><th data-field="date">Restock date</th><th class="n" data-field="sold_out">Already at 0</th><th class="n" data-field="items">Products to restock</th></tr></thead><tbody data-draw="so"></tbody></table></div></section>
+<section class="card" id="pending"><h2>Not connected yet</h2><p><b>Machines still on SEVMC: </b>their sales will appear above once they move to TCN or Vendsys.</p><p><b>Warehouse stock and 15-day order quantity: </b>waiting for the stock balance and purchase invoice reports from SQL.</p></section>
+</div>
+<div class="tab" id="calendar" hidden>
+<section class="card" id="inbox"><h2>Waiting to confirm (<span data-draw="incount">—</span>)</h2><p class="mu" style="margin-bottom:12px">Messages from the driver WhatsApp group come in here by themselves.</p><div data-draw="inbox" data-source="inbox"></div>
+<details style="margin-top:12px"><summary>Paste messages from another WhatsApp group</summary><div class="form" style="margin-top:12px">
+<label>Copy today’s messages from the group and paste them here<textarea id="wa-text" rows="6" placeholder="[10:31 am, 22/12/2026] Khairul: SC A mesin tak sejuk, slot 31 tak gerak"></textarea></label>
+<label>If a message has no date, use this date<input type="date" id="wa-date" min="2026-01-01" max="2035-12-31"></label>
+<div class="row"><button type="button" class="btn pri" id="wa-go">Find problems</button></div>
+<p data-draw="wares" class="mu"></p><p class="mu">This searches by keyword. It cannot read photos and may miss or misread something, so nothing is recorded until you confirm.</p></div></details></section>
+<section class="card" id="week"><h2>Driver schedule: <span data-draw="wkname">—</span></h2>
+<div class="ctl"><button type="button" data-wk="-1">Previous week</button><button type="button" data-wk="0">This week</button><button type="button" data-wk="1">Next week</button></div>
+<div class="wk" data-draw="week" data-source="stops visits inbox"></div>
+<p class="mu" style="margin-top:16px">Click a location to add a to-do before the visit, upload completion photos, write a report or reschedule. The schedule comes from SCHEDULE WORKING in Drive. Rescheduling here does not change Drive.</p></section>
+<section class="card" id="stop-panel" hidden><h2 data-draw="sname">—</h2>
+<div class="two" style="margin-bottom:24px"><div class="form"><h3>Before the visit: to do</h3><ul class="todo" data-draw="todos"></ul>
+<label>Add a task<input type="text" id="td-text" placeholder="e.g. Change slot 52 to Ribena"></label><div class="row"><button type="button" class="btn pri" id="td-add">Add</button></div></div>
+<div class="form"><h3>After the visit: restock done</h3><p data-draw="vstate">—</p><div class="pics" data-draw="pics"></div>
+<label>Photo of the whole machine<input type="file" id="ph" accept="image/*" multiple></label><div class="row"><button type="button" class="btn pri" id="v-done">Mark restock done</button><button type="button" class="btn" id="v-undo" hidden>Mark as not done</button></div><p class="err" id="ph-err" hidden>The photo was not uploaded. Please try again.</p></div></div>
+<div class="two"><div class="form"><h3>Write a report</h3>
+<label>What happened<textarea id="rep-text" rows="4" placeholder="e.g. Machine not cold, slot 31 not moving, change slot 52 to Ribena"></textarea></label>
+<div class="row"><button type="button" class="btn pri" id="rep-save">Save report</button><button type="button" class="btn" id="to-machine">View this machine’s history</button></div>
+<p class="err" id="rep-empty" hidden>Please write the report first.</p><p class="err" id="rep-nomachine" hidden>No machine is linked to this location now. Choose the machine in “Machine history” and add the report there.</p></div>
+<div class="form"><h3>Not visited: reschedule</h3>
+<label>New date<input type="date" id="rs-date" min="2026-01-01" max="2035-12-31"></label>
+<label>Reason (optional)<input type="text" id="rs-why"></label>
+<div class="row"><button type="button" class="btn pri" id="rs-save">Reschedule</button><button type="button" class="btn" id="rs-undo" hidden>Undo reschedule</button></div>
+<p class="err" id="rs-empty" hidden>Please choose a date.</p></div></div>
+<h3 style="margin:24px 0 8px;font-size:var(--cds-font-size-body)">Recent records here</h3><div class="sc"><table class="hist"><tbody data-draw="shist"></tbody></table></div></section>
+</div>
+<div class="tab" id="machines" hidden>
+<section class="card" id="machine"><h2>Machine details</h2>
+<div class="ctl"><select class="dash-select" data-draw="mpick" aria-label="Choose machine" data-source="fleet"></select></div>
+<dl class="facts" data-draw="facts"></dl></section>
+<section class="card" id="mhistory"><h2>History</h2><div class="sc"><table class="hist"><thead><tr><th>Date</th><th>Location</th><th>What happened</th><th></th></tr></thead><tbody data-draw="mhist" data-source="history"></tbody></table></div></section>
+<section class="card" id="madd"><h2>Add a record</h2><div class="form">
+<div class="two"><label>Type<select class="dash-select" id="e-type"><option value="report">Report a problem</option><option value="move">Move to a new location</option><option value="device">Change payment device</option><option value="sim">Simcard number</option><option value="qc">QC number</option><option value="note">Other</option></select></label>
+<label>Date<input type="date" id="e-date" min="2015-01-01" max="2035-12-31"></label></div>
+<label data-for="move" hidden>New location<input type="text" id="e-to" placeholder="e.g. TTT"></label>
+<label data-for="device" hidden>Payment device<input type="text" id="e-device" placeholder="FINEXUS, COHERENT or GHL"></label>
+<label data-for="device" hidden>TID number<input type="text" id="e-tid"></label>
+<label data-for="sim" hidden>Simcard number<input type="text" id="e-sim"></label>
+<label data-for="qc" hidden>QC number (from the QC sticker on the machine)<input type="text" id="e-qc"></label>
+<label>Remark<textarea id="e-text" rows="3"></textarea></label>
+<div class="row"><button type="button" class="btn pri" id="e-save">Save</button></div><p class="err" id="e-empty" hidden>Please fill in the date and details.</p></div></section>
+<section class="card" id="fleet"><h2>All machines</h2><div class="sc"><table data-source="fleet" data-row-key="mid"><thead><tr><th data-field="place">Location</th><th data-field="machine_id">Machine ID</th><th data-field="device">Payment device</th><th data-field="tid">TID</th><th data-field="qc">QC number</th><th data-field="sim">Simcard</th><th class="n" data-field="open">Open issues</th></tr></thead><tbody data-draw="fleet"></tbody></table></div>
+<p class="mu" style="margin-top:12px">IDs, payment devices and TIDs come from MACHINE LIST (DEC) in Drive. QC and simcard numbers are not in Drive, so add them above.</p></section>
+</div>
+<p class="err" id="unsaved" hidden>Not saved. Please try again. Check your internet connection, or reload the page to log in again.</p>
+<p class="err" id="toomany" hidden>There are more than 2,000 records, so the oldest may not show.</p>
+</div>

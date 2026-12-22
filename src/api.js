@@ -24,6 +24,8 @@ import { caseSummary, caseStatus, mergeIntake } from "./casefile.js";
 import { PLAYBOOK_KEY, parsePlaybook, buildSystemPrompt, DEFAULT_SCENARIOS, withNewDefaults } from "./playbook.js";
 import { draftReply } from "./ai.js";
 import { listMachines, upsertMachine, deleteMachine, parseMachineList } from "./machines.js";
+import { handleExpiryApi } from "./expiry.js";
+import { handleOpsDashApi } from "./opsdash.js";
 
 /* ---------------------------- 回应小工具 ---------------------------- */
 
@@ -101,7 +103,9 @@ export async function handleApi(request, env, url, user) {
     }
 
     // DELETE /api/customers —— 整个清空（前端的 resetAll）
+    // 清掉的是全公司的顾客与对话，救不回来 —— 只有 admin
     if (seg.length === 2 && method === "DELETE") {
+      if (user?.role !== "admin") return json({ ok: false, error: "forbidden", detail: "需要 admin 角色" }, 403);
       await db.prepare("DELETE FROM customers").run();
       return json({ ok: true });
     }
@@ -274,6 +278,16 @@ export async function handleApi(request, env, url, user) {
   }
 
   /* --------------------------- settings --------------------------- */
+
+  /* ------------------------ Expiry / remote drop ------------------------ */
+
+  // 每日营运（销售、班表、机器历史、待确认的群组讯息）。逻辑全在 opsdash.js。
+  if (seg[1] === "opsdash") return handleOpsDashApi(request, env, url, user);
+
+  // driver 群组回报的过期纪录、remote drop 核对、产品成本。逻辑全在 expiry.js。
+  if (seg[1] === "expiry" || seg[1] === "drops" || (seg[1] === "ops" && (seg[2] === "products" || seg[2] === "messages" || seg[2] === "media" || seg[2] === "issues"))) {
+    return handleExpiryApi(request, env, url, user);
+  }
 
   /* ---------------------------- 机器清单 ---------------------------- */
 

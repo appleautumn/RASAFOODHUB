@@ -219,3 +219,60 @@ npx wrangler d1 execute rasa-crm --remote \
 产出的静态档放进 `public/`（`wrangler.toml` 的 `[assets]` 会把它服务出去）；
 如果你的静态档是别的方式提供的，改 `src/index.js` 里的 `serveApp()` 即可 ——
 验证与角色的部分不用动。
+
+---
+
+## Expiry 模组（driver 群组 → 过期纪录 / remote drop 核对）
+
+driver 在 WhatsApp 群组回报过期、Ella 记 remote drop，桥接机把**指定群组**的讯息转进来，
+Worker 记成纪录，CRM 的「Expiry 过期」页确认、核对、看报表。客服私讯完全不受影响。
+
+### 群组里怎么打（固定格式不经过 AI，一个字都不会读歪）
+
+| 谁 | 打什么 | 意思 |
+|---|---|---|
+| Ella | `DROP KLIA A SE 3` | 远端弹了 3 个 SE 到取货口（一行可以接多个：`DROP KLIA A SE 3 SC 2`） |
+| Khai | `KUTIP KLIA A SE 3` | 从取货口回收 3 个 |
+| Khai | `EXP KLIA A NGK 2 19/12` | 货道上过期 2 个，有效日期 19/12（日期可省略） |
+| Khai | `ROSAK KLIA A SC 1` | 破损 1 个 |
+| Khai | `ZERO KLIA A SE` | 到了取货口是空的（被人拿走了） |
+
+照片或自由文字交给 Claude 读，读出来的**一律先进「待确认」**：机器、产品、数量、有效日期都先帮 Ella 填好，
+照片就放在旁边，Ella 对照原图看一眼、按「确认」才进报表。模型拿不准或对不上清单的会标出要特别看哪里，
+并在群组回问 driver。照片存 60 天（超过约 1.9 MB 的不存，纪录照样有）。固定格式的指令照打的字直接记好，不用确认。机器名字照「机器清单」页的点位名或别名比对（`KLIA A` / `KLIA B` 分得出来）。
+
+### 机器整体照片 → 空货道提醒
+
+driver 补完货拍机器正面，Claude 找出空货道、快没货、卡货、萤幕 / 付款机异常，每个问题给一个短号码，
+**马上在群组问**：`#12 KLIA A slot 24 kosong (SE) — Stok habis? Balas HABIS #12 / ISI #12 / OK #12`
+
+| 回覆 | 意思 |
+|---|---|
+| `HABIS #12` | 确认没货，要补 / 订货（留在提醒清单） |
+| `ISI #12` | 已补上，结案 |
+| `OK #12` | 不是问题，结案 |
+| `ISI KLIA A 24` / `ISI KLIA A` | 用机器名字回：只关那一格 / 关整台 |
+
+还没结案的（没人回、或回了 HABIS 还没补），**每天早上 8 点**在群组列一次，直到有人回 ISI 或 OK。
+CRM「机器检查」分页看得到照片，也能直接按「没货 / 已补货 / 误报」。
+
+### 上线步骤
+
+1. `npm run db:migrate`（套用 `migrations/0006_expiry.sql`，只加表，不动既有资料）
+2. 「机器清单」页确认每台机的点位名或别名就是 driver 平常的叫法（KLIA A、SC A、TKL…）
+3. 找群组 ID：桥接机先不设，在 driver 群组发一句话，Railway 日志会出现 `group_ignored`，里面的 `jid` 就是
+4. 两边都设同一个群组 ID（两边各自把关，任一边没设都不会收）：
+   - Railway 桥接机 → Variables：`WA_OPS_GROUPS=120363…@g.us`
+   - Worker：`npx wrangler secret put WA_OPS_GROUPS`
+5. 选填：`OPS_AUTO_REPLY=false` = 只记不在群组回覆；`OPS_DAILY_REMINDER=false` = 关掉早上 8 点提醒；`OPS_MODEL` = 读照片用的模型
+6. 早上的提醒靠 `wrangler.toml` 的 `[triggers] crons`，`npm run deploy` 会一起带上
+
+核对规则：每笔 drop 用同一台机、同一个产品、drop 当天或之后的「取货口回收」先进先出去抵；
+超过 8 天没回收算逾期。产品单位成本（材料 + 包装）在「产品成本」分页，只有 admin 能改。
+
+---
+
+## 每日营运
+
+销售、过期、driver 班表、机器历史，跟 WhatsApp 用同一个资料库。上线步骤与汇入格式见
+[docs/ops-dashboard.md](docs/ops-dashboard.md)。

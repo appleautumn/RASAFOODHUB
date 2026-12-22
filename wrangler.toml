@@ -65,3 +65,8 @@ run_worker_first = true
 binding = "DB"
 database_name = "rasa-crm"
 database_id = "234e801c-0ec6-4b7c-be09-2ef5c78b7aae"
+
+# 每天 00:00 UTC = 早上 8 点马来西亚：在 driver 群组提醒还没补的货、待确认的过期纪录。
+# 没设 WA_OPS_GROUPS 时什么都不发。要关掉：设 OPS_DAILY_REMINDER = "false"。
+[triggers]
+crons = ["0 0 * * *"]

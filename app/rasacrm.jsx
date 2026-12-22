@@ -26,7 +26,10 @@ import {
   ChevronRight,
   BookOpen,
   Server,
+  PackageX,
+  ClipboardList,
 } from "lucide-react";
+import DailyOps from "./ops/DailyOps.jsx";
 
 /* ------------------------------------------------------------------ */
 /*  Storage keys — everything merged into three keys, never one per row */
@@ -796,6 +799,8 @@ export default function App() {
     { id: "automation", label: "自动化与测试", icon: Zap },
     { id: "ai", label: "AI 助理", icon: Bot },
     { id: "campaign", label: "群发 Campaign", icon: Send },
+    { id: "ops", label: "每日营运", icon: ClipboardList },
+    { id: "expiry", label: "Expiry 过期", icon: PackageX },
     { id: "activity", label: "团队活动", icon: History, adminOnly: true },
     { id: "wa", label: "WhatsApp 连接", icon: QrCode, adminOnly: true },
     { id: "playbook", label: "回覆剧本", icon: BookOpen, adminOnly: true },
@@ -948,6 +953,8 @@ export default function App() {
           {page === "wa" && (isAdmin ? <WhatsAppLink /> : <Blocked />)}
           {page === "playbook" && (isAdmin ? <Playbook setToast={setToast} /> : <Blocked />)}
           {page === "machines" && (isAdmin ? <Machines machines={machines} reload={loadMachines} setToast={setToast} /> : <Blocked />)}
+          {page === "ops" && <DailyOps isAdmin={isAdmin} setToast={setToast} />}
+          {page === "expiry" && <Expiry machines={machines} isAdmin={isAdmin} setToast={setToast} />}
         </main>
       </div>
 
@@ -956,12 +963,12 @@ export default function App() {
         <span className="font-mono">
           {customers.length} 位顾客 · {activities.length} 条纪录
         </span>
-        <button
+        {isAdmin && (<button
           onClick={resetAll}
           className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-red-50 hover:text-red-600"
         >
           <Trash2 className="h-3 w-3" /> resetAll
-        </button>
+        </button>)}
       </footer>
 
       {toastInfo && (
@@ -3925,6 +3932,975 @@ function CampaignCard({ campaign: cp, customers, onChange, logActivity, silentTi
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ============================== Expiry ============================== */
+
+/**
+ * driver 群组回报的过期 / 回收 / 破损，以及 remote drop 核对。
+ *
+ * 资料从哪里来：桥接机把 WA_OPS_GROUPS 那个群组的讯息转进来，Worker 读成纪录
+ * （src/expiry.js）。这一页只做三件事：确认系统拿不准的那几笔、看核对结果、看报表。
+ * 系统拿不准的不进报表 —— 所以「待确认」那一栏要每天清空。
+ */
+
+const EXPIRY_REASON_LABEL = { in_machine: "机内过期", pickup_tray: "取货口回收", damaged: "破损" };
+const DROP_CHECK = {
+  verified: { label: "已核对", tone: "green" },
+  short: { label: "有差额", tone: "red" },
+  overdue: { label: "逾期未回收", tone: "amber" },
+  pending: { label: "待回收", tone: "slate" },
+  void: { label: "作废", tone: "slate" },
+};
+const ISSUE_TYPE_LABEL = { empty_slot: "货道空了", low_stock: "快没货", jammed: "卡货", display: "萤幕 / 付款机", other: "其他" };
+const ISSUE_STATUS = {
+  open: { label: "等回覆", tone: "amber" },
+  no_stock: { label: "没货，要补 / 订", tone: "red" },
+  restocked: { label: "已补货", tone: "green" },
+  false_alarm: { label: "误报", tone: "slate" },
+};
+const OPS_OUTCOME = {
+  recorded: { label: "已记录", tone: "green" },
+  needs_review: { label: "待确认", tone: "amber" },
+  none: { label: "无纪录", tone: "slate" },
+  failed: { label: "读取失败", tone: "red" },
+};
+
+/** 马来西亚当地日期 YYYY-MM-DD */
+const mytDate = (offsetDays = 0) =>
+  new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86400000).toISOString().slice(0, 10);
+
+const monthRange = (ym) => {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
+};
+
+const rm = (n) => `RM ${Number(n || 0).toFixed(2)}`;
+
+async function opsCall(path, init) {
+  const res = await fetch(path, { headers: { "content-type": "application/json" }, cache: "no-store", ...init });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) {
+    const err = new Error(data.detail || data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function downloadCsv(filename, rows) {
+  const esc = (v) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  // 开头加 BOM，Excel 打开中文才不会变乱码
+  const text = "\ufeff" + rows.map((r) => r.map(esc).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Expiry({ machines, isAdmin, setToast }) {
+  const [tab, setTab] = useState("review");
+  const [products, setProducts] = useState([]);
+  const [review, setReview] = useState([]);
+  const [messages, setMessages] = useState({ list: [], groupsConfigured: null });
+  const [issueCount, setIssueCount] = useState(0);
+  const [err, setErr] = useState("");
+
+  const machineName = useCallback(
+    (id) => machines.find((m) => m.machineId === id)?.locationName || id || "—",
+    [machines]
+  );
+
+  const loadProducts = useCallback(async () => {
+    try {
+      setProducts((await opsCall("/api/ops/products")).products);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
+  const loadReview = useCallback(async () => {
+    try {
+      setReview((await opsCall("/api/expiry?status=needs_review")).records);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
+  const loadMessages = useCallback(async () => {
+    try {
+      const d = await opsCall("/api/ops/messages?limit=200");
+      setMessages({ list: d.messages, groupsConfigured: d.groupsConfigured });
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
+
+  const loadIssueCount = useCallback(async () => {
+    try {
+      setIssueCount((await opsCall("/api/ops/issues?status=outstanding")).issues.length);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProducts();
+    loadReview();
+    loadMessages();
+    loadIssueCount();
+  }, [loadProducts, loadReview, loadMessages, loadIssueCount]);
+
+  const msgById = useMemo(() => new Map(messages.list.map((m) => [m.id, m])), [messages.list]);
+
+  const TABS = [
+    { id: "review", label: `待确认${review.length ? ` (${review.length})` : ""}` },
+    { id: "issues", label: `机器检查${issueCount ? ` (${issueCount})` : ""}` },
+    { id: "records", label: "全部纪录" },
+    { id: "drops", label: "Remote drop 核对" },
+    { id: "report", label: "报表" },
+    { id: "messages", label: "群组讯息" },
+    { id: "products", label: "产品成本" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold">Expiry 过期纪录</h2>
+            <p className="text-xs text-slate-500">
+              driver 打的固定指令直接记好；照片由 AI 读成「待确认」，对照原图按确认后才进报表。
+              机器整体照片里的空货道会马上在群组问，没解决的每天早上 8 点提醒。
+            </p>
+          </div>
+        </div>
+        {messages.groupsConfigured === 0 && (
+          <div className="flex gap-2 border-b border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            还没设定 driver 群组（WA_OPS_GROUPS），群组讯息不会进来。设定方式见 README 的「Expiry 模组」。
+          </div>
+        )}
+        {err && (
+          <div className="flex gap-2 border-b border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {err}
+            <button className="ml-auto text-xs underline" onClick={() => setErr("")}>关闭</button>
+          </div>
+        )}
+        <div className="flex gap-1 overflow-x-auto px-2 py-2">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={cx(
+                "shrink-0 rounded px-3 py-1.5 text-sm font-medium",
+                tab === t.id ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {tab === "review" && (
+        <ExpiryReview
+          records={review}
+          machines={machines}
+          products={products}
+          msgById={msgById}
+          reload={loadReview}
+          setToast={setToast}
+          setErr={setErr}
+        />
+      )}
+      {tab === "issues" && (
+        <ExpiryIssues machines={machines} machineName={machineName} msgById={msgById} setToast={setToast} setErr={setErr} onChange={loadIssueCount} />
+      )}
+      {tab === "records" && (
+        <ExpiryRecords machines={machines} products={products} machineName={machineName} setToast={setToast} setErr={setErr} onChange={loadReview} />
+      )}
+      {tab === "drops" && (
+        <ExpiryDrops machines={machines} products={products} machineName={machineName} setToast={setToast} setErr={setErr} />
+      )}
+      {tab === "report" && <ExpiryReport machineName={machineName} products={products} setErr={setErr} />}
+      {tab === "messages" && <ExpiryMessages messages={messages.list} reload={loadMessages} />}
+      {tab === "products" && (
+        <ExpiryProducts products={products} isAdmin={isAdmin} reload={loadProducts} setToast={setToast} setErr={setErr} />
+      )}
+    </div>
+  );
+}
+
+function ExpiryRecordEditor({ value, onChange, machines, products }) {
+  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="grid gap-2 sm:grid-cols-6">
+      <Field label="日期">
+        <input type="date" value={value.foundDate} onChange={set("foundDate")} className={inputCls} />
+      </Field>
+      <Field label="机器">
+        <select value={value.machineId} onChange={set("machineId")} className={inputCls}>
+          <option value="">— 选机器 —</option>
+          {machines.filter((m) => m.status !== "retired").map((m) => (
+            <option key={m.id} value={m.machineId}>{m.locationName}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="产品">
+        <select value={value.productCode} onChange={set("productCode")} className={inputCls}>
+          <option value="">— 选产品 —</option>
+          {products.map((p) => (
+            <option key={p.code} value={p.code}>{p.code} · {p.name}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="数量">
+        <input type="number" min="0" value={value.qty} onChange={set("qty")} className={inputCls} />
+      </Field>
+      <Field label="有效日期">
+        <input type="date" value={value.expiryDate || ""} onChange={set("expiryDate")} className={inputCls} />
+      </Field>
+      <Field label="原因">
+        <select value={value.reason} onChange={set("reason")} className={inputCls}>
+          {Object.entries(EXPIRY_REASON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </Field>
+    </div>
+  );
+}
+
+function ExpiryReview({ records, machines, products, msgById, reload, setToast, setErr }) {
+  const [drafts, setDrafts] = useState({});
+  const [busy, setBusy] = useState("");
+  const draftOf = (r) => drafts[r.id] || r;
+
+  const save = async (r, status) => {
+    const d = draftOf(r);
+    setBusy(r.id);
+    try {
+      await opsCall(`/api/expiry/${encodeURIComponent(r.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          foundDate: d.foundDate,
+          machineId: d.machineId,
+          productCode: d.productCode,
+          qty: Number(d.qty),
+          expiryDate: d.expiryDate || "",
+          reason: d.reason,
+          status,
+          expectedUpdatedAt: r.updatedAt,
+        }),
+      });
+      setDrafts((x) => { const n = { ...x }; delete n[r.id]; return n; });
+      setToast(status === "void" ? "已作废" : "已确认");
+      await reload();
+    } catch (e) {
+      setErr(e.status === 409 ? "这一笔刚被别人改过，已重新载入，请再看一次。" : e.message);
+      if (e.status === 409) await reload();
+    } finally {
+      setBusy("");
+    }
+  };
+
+  if (!records.length) {
+    return (
+      <section className="rounded border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
+        <Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />
+        没有待确认的纪录。
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {records.map((r) => {
+        const d = draftOf(r);
+        const src = msgById.get(r.sourceMsgId);
+        const ready = d.machineId && d.productCode && Number(d.qty) > 0;
+        return (
+          <section key={r.id} className="rounded border border-amber-200 bg-white">
+            <div className="space-y-1 border-b border-slate-100 px-4 py-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill tone="amber">待确认</Pill>
+                <span className="text-slate-500">
+                  driver 写的：<span className="font-medium text-slate-800">{r.machineText || "（没写机器）"}</span>
+                  {" · "}
+                  {r.productText || "（没写产品）"} {r.qty || "?"}
+                </span>
+              </div>
+              {r.reviewNote && (
+                <div className={cx("text-xs", r.reviewNote.startsWith("AI 已读照片") ? "text-slate-500" : "text-amber-800")}>
+                  {r.reviewNote.startsWith("AI 已读照片") ? r.reviewNote : `要特别看：${r.reviewNote}`}
+                </div>
+              )}
+              {src && (
+                <div className="text-xs text-slate-500">
+                  原讯息（{src.senderName || src.sender}，{new Date(src.ts).toLocaleString()}）：
+                  {src.hasMedia && <Pill>照片</Pill>} {src.body || <span className="text-slate-400">（只有照片）</span>}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col gap-4 p-4 sm:flex-row">
+              {src?.hasPhoto && (
+                <a
+                  href={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0"
+                  title="点开看原图"
+                >
+                  <img
+                    src={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                    alt="driver 拍的照片"
+                    loading="lazy"
+                    className="h-48 w-48 rounded border border-slate-200 bg-slate-50 object-contain"
+                  />
+                </a>
+              )}
+              <div className="min-w-0 flex-1">
+                <ExpiryRecordEditor value={d} onChange={(v) => setDrafts((x) => ({ ...x, [r.id]: v }))} machines={machines} products={products} />
+                {src?.hasMedia && !src?.hasPhoto && (
+                  <p className="mt-2 text-xs text-slate-400">这张照片没有存（太大或已超过 60 天），请到 WhatsApp 群组看原图。</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-4 py-2">
+              <Btn variant="danger" disabled={busy === r.id} onClick={() => save(r, "void")}>作废</Btn>
+              <Btn variant="primary" disabled={busy === r.id || !ready} onClick={() => save(r, "confirmed")}>
+                {busy === r.id ? <Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> : <Check className="mr-1 inline h-4 w-4" />}
+                确认
+              </Btn>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function ExpiryRecords({ machines, products, machineName, setToast, setErr, onChange }) {
+  const [month, setMonth] = useState(mytDate().slice(0, 7));
+  const [status, setStatus] = useState("");
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { from, to } = monthRange(month);
+      const qs = new URLSearchParams({ from, to, ...(status ? { status } : {}) });
+      setRecords((await opsCall(`/api/expiry?${qs}`)).records);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [month, status, setErr]);
+  useEffect(() => { load(); }, [load]);
+
+  const cost = useMemo(() => new Map(products.map((p) => [p.code, p.unitCost])), [products]);
+
+  const add = async () => {
+    try {
+      await opsCall("/api/expiry", { method: "POST", body: JSON.stringify({ record: { ...draft, qty: Number(draft.qty) } }) });
+      setDraft(null);
+      setToast("已新增");
+      await load();
+      onChange();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  const voidIt = async (r) => {
+    if (!window.confirm(`作废这一笔？\n${machineName(r.machineId)} · ${r.productCode} ${r.qty}`)) return;
+    try {
+      await opsCall(`/api/expiry/${encodeURIComponent(r.id)}`, { method: "PATCH", body: JSON.stringify({ status: "void", expectedUpdatedAt: r.updatedAt }) });
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  const exportCsv = () =>
+    downloadCsv(`expiry-${month}.csv`, [
+      ["日期", "机器", "产品", "数量", "有效日期", "原因", "状态", "单位成本", "金额", "备注", "最后修改"],
+      ...records.map((r) => [
+        r.foundDate, machineName(r.machineId) || r.machineText, r.productCode || r.productText, r.qty, r.expiryDate,
+        EXPIRY_REASON_LABEL[r.reason], r.status, cost.get(r.productCode) ?? "", ((cost.get(r.productCode) || 0) * r.qty).toFixed(2),
+        r.reviewNote || r.note, r.updatedBy,
+      ]),
+    ]);
+
+  return (
+    <section className="rounded border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 px-4 py-3">
+        <Field label="月份">
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />
+        </Field>
+        <Field label="状态">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
+            <option value="">全部</option>
+            <option value="confirmed">已确认</option>
+            <option value="needs_review">待确认</option>
+            <option value="void">作废</option>
+          </select>
+        </Field>
+        <div className="ml-auto flex gap-2">
+          <Btn onClick={exportCsv} disabled={!records.length}>汇出 CSV</Btn>
+          <Btn onClick={() => setDraft({ foundDate: mytDate(), machineId: "", productCode: "", qty: 1, expiryDate: "", reason: "in_machine" })}>
+            <Plus className="mr-1 inline h-4 w-4" />手动新增
+          </Btn>
+        </div>
+      </div>
+
+      {draft && (
+        <div className="space-y-2 border-b border-teal-200 bg-teal-50/40 p-4">
+          <ExpiryRecordEditor value={draft} onChange={setDraft} machines={machines} products={products} />
+          <div className="flex justify-end gap-2">
+            <Btn onClick={() => setDraft(null)}>取消</Btn>
+            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>新增</Btn>
+          </div>
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-3 py-2">日期</th>
+              <th className="px-3 py-2">机器</th>
+              <th className="px-3 py-2">产品</th>
+              <th className="px-3 py-2 text-right">数量</th>
+              <th className="px-3 py-2">有效日期</th>
+              <th className="px-3 py-2">原因</th>
+              <th className="px-3 py-2">状态</th>
+              <th className="px-3 py-2 text-right">金额</th>
+              <th className="px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {records.map((r) => (
+              <tr key={r.id} className={cx("hover:bg-slate-50", r.status === "void" && "text-slate-400 line-through")}>
+                <td className="px-3 py-2 font-mono text-xs">{r.foundDate}</td>
+                <td className="px-3 py-2">{r.machineId ? machineName(r.machineId) : <span className="text-amber-700">{r.machineText || "?"}</span>}</td>
+                <td className="px-3 py-2">{r.productCode || <span className="text-amber-700">{r.productText || "?"}</span>}</td>
+                <td className="px-3 py-2 text-right">{r.qty}</td>
+                <td className="px-3 py-2 font-mono text-xs">{r.expiryDate || "—"}</td>
+                <td className="px-3 py-2">{EXPIRY_REASON_LABEL[r.reason]}</td>
+                <td className="px-3 py-2">
+                  <Pill tone={r.status === "confirmed" ? "green" : r.status === "needs_review" ? "amber" : "slate"}>
+                    {{ confirmed: "已确认", needs_review: "待确认", void: "作废" }[r.status]}
+                  </Pill>
+                </td>
+                <td className="px-3 py-2 text-right">{rm((cost.get(r.productCode) || 0) * r.qty)}</td>
+                <td className="px-3 py-2 text-right">
+                  {r.status !== "void" && (
+                    <Btn variant="ghost" onClick={() => voidIt(r)}><Trash2 className="h-4 w-4" /></Btn>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!records.length && (
+          <div className="px-4 py-8 text-center text-sm text-slate-500">{loading ? "载入中…" : "这个月还没有纪录。"}</div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ExpiryDrops({ machines, products, machineName, setToast, setErr }) {
+  const [month, setMonth] = useState(mytDate().slice(0, 7));
+  const [data, setData] = useState({ drops: [], overdueDays: 8 });
+  const [draft, setDraft] = useState(null);
+  const [filter, setFilter] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const { from, to } = monthRange(month);
+      const d = await opsCall(`/api/drops?${new URLSearchParams({ from, to })}`);
+      setData({ drops: d.drops, overdueDays: d.overdueDays });
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, [month, setErr]);
+  useEffect(() => { load(); }, [load]);
+
+  const patch = async (d, body, msg) => {
+    try {
+      await opsCall(`/api/drops/${encodeURIComponent(d.id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      setToast(msg);
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  const add = async () => {
+    try {
+      await opsCall("/api/drops", { method: "POST", body: JSON.stringify({ drop: { ...draft, qty: Number(draft.qty) } }) });
+      setDraft(null);
+      setToast("已新增 drop");
+      await load();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  const counts = useMemo(() => {
+    const c = {};
+    for (const d of data.drops) c[d.check] = (c[d.check] || 0) + 1;
+    return c;
+  }, [data.drops]);
+  const shown = filter ? data.drops.filter((d) => d.check === filter) : data.drops;
+  const takenTotal = data.drops.reduce((s, d) => s + (d.taken || 0), 0);
+
+  return (
+    <section className="rounded border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 px-4 py-3">
+        <Field label="月份">
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />
+        </Field>
+        <div className="flex flex-wrap gap-1 pb-1">
+          <button onClick={() => setFilter("")} className={cx("rounded px-2 py-1 text-xs", !filter ? "bg-slate-800 text-white" : "bg-slate-100")}>
+            全部 {data.drops.length}
+          </button>
+          {Object.entries(DROP_CHECK).map(([k, v]) => (
+            <button key={k} onClick={() => setFilter(k)} className={cx("rounded px-2 py-1 text-xs", filter === k ? "bg-slate-800 text-white" : "bg-slate-100")}>
+              {v.label} {counts[k] || 0}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex gap-2">
+          <Btn onClick={() => setDraft({ dropDate: mytDate(), machineId: "", productCode: "", qty: 1 })}>
+            <Plus className="mr-1 inline h-4 w-4" />手动新增
+          </Btn>
+        </div>
+      </div>
+
+      <div className="border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
+        核对规则：每笔 drop 用同一台机、同一个产品、drop 当天或之后的「取货口回收」纪录先进先出去抵。
+        超过 {data.overdueDays} 天没回收算逾期。Khai 到了取货口是空的，在群组发 <span className="font-mono">ZERO 机器 产品</span>。
+        {takenTotal > 0 && <span className="ml-1 font-medium text-red-700">本月不见了 {takenTotal} 件。</span>}
+      </div>
+
+      {draft && (
+        <div className="grid gap-2 border-b border-teal-200 bg-teal-50/40 p-4 sm:grid-cols-5">
+          <Field label="Drop 日期">
+            <input type="date" value={draft.dropDate} onChange={(e) => setDraft({ ...draft, dropDate: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="机器">
+            <select value={draft.machineId} onChange={(e) => setDraft({ ...draft, machineId: e.target.value })} className={inputCls}>
+              <option value="">— 选机器 —</option>
+              {machines.filter((m) => m.status !== "retired").map((m) => <option key={m.id} value={m.machineId}>{m.locationName}</option>)}
+            </select>
+          </Field>
+          <Field label="产品">
+            <select value={draft.productCode} onChange={(e) => setDraft({ ...draft, productCode: e.target.value })} className={inputCls}>
+              <option value="">— 选产品 —</option>
+              {products.map((p) => <option key={p.code} value={p.code}>{p.code} · {p.name}</option>)}
+            </select>
+          </Field>
+          <Field label="数量">
+            <input type="number" min="1" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} className={inputCls} />
+          </Field>
+          <div className="flex items-end justify-end gap-2">
+            <Btn onClick={() => setDraft(null)}>取消</Btn>
+            <Btn variant="primary" disabled={!draft.machineId || !draft.productCode || !(Number(draft.qty) > 0)} onClick={add}>新增</Btn>
+          </div>
+        </div>
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-3 py-2">Drop 日期</th>
+              <th className="px-3 py-2">机器</th>
+              <th className="px-3 py-2">产品</th>
+              <th className="px-3 py-2 text-right">Drop</th>
+              <th className="px-3 py-2 text-right">已回收</th>
+              <th className="px-3 py-2 text-right">不见</th>
+              <th className="px-3 py-2">核对</th>
+              <th className="px-3 py-2">记录人</th>
+              <th className="px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {shown.map((d) => (
+              <tr key={d.id} className="hover:bg-slate-50">
+                <td className="px-3 py-2 font-mono text-xs">{d.dropDate}</td>
+                <td className="px-3 py-2">{d.machineId ? machineName(d.machineId) : <span className="text-amber-700">{d.machineText || "?"}</span>}</td>
+                <td className="px-3 py-2">{d.productCode}</td>
+                <td className="px-3 py-2 text-right">{d.qty}</td>
+                <td className="px-3 py-2 text-right">{d.got}</td>
+                <td className={cx("px-3 py-2 text-right", d.taken ? "font-semibold text-red-700" : "")}>{d.taken || ""}</td>
+                <td className="px-3 py-2">
+                  <Pill tone={DROP_CHECK[d.check].tone}>{DROP_CHECK[d.check].label}</Pill>
+                  {d.zeroConfirmed && <span className="ml-1 text-xs text-slate-500">（回报取货口空）</span>}
+                </td>
+                <td className="px-3 py-2 text-xs text-slate-500">{d.loggedBy}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">
+                  {d.status !== "void" && !d.zeroConfirmed && ["pending", "overdue"].includes(d.check) && (
+                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: true }, "已标成取货口是空的")}>取货口空</Btn>
+                  )}
+                  {d.zeroConfirmed && (
+                    <Btn variant="ghost" onClick={() => patch(d, { zeroConfirmed: false }, "已取消")}>取消空</Btn>
+                  )}
+                  {d.status !== "void" && (
+                    <Btn variant="ghost" onClick={() => window.confirm("作废这笔 drop？") && patch(d, { status: "void" }, "已作废")}>
+                      <Trash2 className="h-4 w-4" />
+                    </Btn>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!shown.length && <div className="px-4 py-8 text-center text-sm text-slate-500">没有 drop 纪录。</div>}
+      </div>
+    </section>
+  );
+}
+
+function ExpiryBars({ title, rows, label }) {
+  const max = Math.max(1, ...rows.map((r) => r.cost));
+  return (
+    <section className="rounded border border-slate-200 bg-white">
+      <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold">{title}</div>
+      <div className="space-y-1.5 p-4">
+        {rows.length === 0 && <div className="text-sm text-slate-400">没有资料</div>}
+        {rows.map((r) => (
+          <div key={r.key} className="grid grid-cols-[8rem_1fr_7rem] items-center gap-2 text-sm">
+            <span className="truncate" title={label(r.key)}>{label(r.key)}</span>
+            <div className="h-3 rounded bg-slate-100">
+              <div className="h-3 rounded bg-teal-600" style={{ width: `${(r.cost / max) * 100}%` }} />
+            </div>
+            <span className="text-right font-mono text-xs">{r.qty} 件 · {rm(r.cost)}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ExpiryReport({ machineName, products, setErr }) {
+  const [from, setFrom] = useState(mytDate(-6));
+  const [to, setTo] = useState(mytDate());
+  const [report, setReport] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      setReport((await opsCall(`/api/expiry/report?${new URLSearchParams({ from, to })}`)).report);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, [from, to, setErr]);
+  useEffect(() => { load(); }, [load]);
+
+  const preset = (days) => { setFrom(mytDate(-(days - 1))); setTo(mytDate()); };
+  const productName = (code) => products.find((p) => p.code === code)?.name || code || "—";
+  const matrixProducts = useMemo(() => [...new Set((report?.matrix || []).map((m) => m.productCode))].sort(), [report]);
+  const matrixMachines = useMemo(() => [...new Set((report?.matrix || []).map((m) => m.machineId))], [report]);
+  const cell = (mid, pc) => report?.matrix.find((m) => m.machineId === mid && m.productCode === pc);
+
+  return (
+    <div className="space-y-4">
+      <section className="flex flex-wrap items-end gap-2 rounded border border-slate-200 bg-white px-4 py-3">
+        <Field label="从"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} /></Field>
+        <Field label="到"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></Field>
+        <Btn onClick={() => preset(7)}>最近 7 天</Btn>
+        <Btn onClick={() => { const r = monthRange(mytDate().slice(0, 7)); setFrom(r.from); setTo(r.to); }}>这个月</Btn>
+        {report && (
+          <div className="ml-auto text-right">
+            <div className="text-xs text-slate-500">已确认的损耗</div>
+            <div className="text-lg font-semibold">{report.total.qty} 件 · {rm(report.total.cost)}</div>
+          </div>
+        )}
+      </section>
+      {report?.pendingReview > 0 && (
+        <div className="flex gap-2 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />还有 {report.pendingReview} 笔待确认，没有算进上面的数字。
+        </div>
+      )}
+      {report && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <ExpiryBars title="按机器" rows={report.byMachine} label={machineName} />
+            <ExpiryBars title="按产品" rows={report.byProduct} label={productName} />
+            <ExpiryBars title="按原因" rows={report.byReason} label={(k) => EXPIRY_REASON_LABEL[k] || k} />
+          </div>
+          <section className="rounded border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold">机器 × 产品（件数）</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2">机器</th>
+                    {matrixProducts.map((p) => <th key={p} className="px-3 py-2 text-right">{p}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {matrixMachines.map((mid) => (
+                    <tr key={mid}>
+                      <td className="px-3 py-2">{machineName(mid)}</td>
+                      {matrixProducts.map((p) => {
+                        const c = cell(mid, p);
+                        return <td key={p} className={cx("px-3 py-2 text-right", c?.qty >= 5 && "font-semibold text-red-700")}>{c?.qty || ""}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!matrixMachines.length && <div className="px-4 py-6 text-center text-sm text-slate-400">这段时间没有已确认的损耗。</div>}
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ExpiryMessages({ messages, reload }) {
+  return (
+    <section className="rounded border border-slate-200 bg-white">
+      <div className="flex items-center border-b border-slate-200 px-4 py-2">
+        <div className="text-sm font-semibold">群组讯息（最近 200 则）</div>
+        <Btn variant="ghost" className="ml-auto" onClick={reload}><RefreshCw className="h-4 w-4" /></Btn>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {messages.map((m) => (
+          <div key={m.id} className="space-y-0.5 px-4 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">{m.fromMe ? "（公司号码）" : m.senderName || m.sender}</span>
+              <span>{new Date(m.ts).toLocaleString()}</span>
+              {m.hasMedia && (m.hasPhoto ? (
+                <a href={`/api/ops/media/${encodeURIComponent(m.id)}`} target="_blank" rel="noreferrer" className="text-teal-700 underline">照片</a>
+              ) : <Pill>照片</Pill>)}
+              <Pill>{{ command: "指令", ai: "AI 判读", ignored: "略过" }[m.kind]}</Pill>
+              {m.kind !== "ignored" && <Pill tone={OPS_OUTCOME[m.outcome].tone}>{OPS_OUTCOME[m.outcome].label}</Pill>}
+            </div>
+            <div className="whitespace-pre-wrap">{m.body || <span className="text-slate-400">（只有照片）</span>}</div>
+            {m.detail && <div className="text-xs text-amber-800">{m.detail}</div>}
+          </div>
+        ))}
+        {!messages.length && <div className="px-4 py-8 text-center text-sm text-slate-500">还没有收到群组讯息。</div>}
+      </div>
+    </section>
+  );
+}
+
+function ExpiryProducts({ products, isAdmin, reload, setToast, setErr }) {
+  const [rows, setRows] = useState(products);
+  useEffect(() => setRows(products), [products]);
+  const set = (i, k, v) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+
+  const save = async () => {
+    try {
+      await opsCall("/api/ops/products", {
+        method: "PUT",
+        body: JSON.stringify({ products: rows.map((r) => ({ ...r, unitCost: Number(r.unitCost), shelfDays: Number(r.shelfDays) })) }),
+      });
+      setToast("产品成本已保存");
+      await reload();
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+
+  return (
+    <section className="rounded border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+        <div>
+          <div className="text-sm font-semibold">产品与单位成本</div>
+          <p className="text-xs text-slate-500">
+            成本 = 材料 + 包装（不含人工）。别名是 driver 可能的写法，一行一个，群组指令与 AI 都用这份对。
+          </p>
+        </div>
+        {isAdmin && (
+          <div className="ml-auto flex gap-2">
+            <Btn onClick={() => setRows([...rows, { code: "", name: "", aliases: "", unitCost: 0, shelfDays: 0, active: true }])}>
+              <Plus className="mr-1 inline h-4 w-4" />新增产品
+            </Btn>
+            <Btn variant="primary" onClick={save}>保存</Btn>
+          </div>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="px-3 py-2">代码</th>
+              <th className="px-3 py-2">名称</th>
+              <th className="px-3 py-2">别名</th>
+              <th className="px-3 py-2 text-right">单位成本 RM</th>
+              <th className="px-3 py-2 text-right">保质期（天）</th>
+              <th className="px-3 py-2">使用中</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((p, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2">
+                  {isAdmin && !p.updatedAt ? (
+                    <input value={p.code} onChange={(e) => set(i, "code", e.target.value.toUpperCase())} className={cx(inputCls, "w-20 font-mono")} />
+                  ) : (
+                    <span className="font-mono">{p.code}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  {isAdmin ? <input value={p.name} onChange={(e) => set(i, "name", e.target.value)} className={inputCls} /> : p.name}
+                </td>
+                <td className="px-3 py-2">
+                  {isAdmin ? (
+                    <textarea rows={2} value={p.aliases} onChange={(e) => set(i, "aliases", e.target.value)} className={cx(inputCls, "text-xs")} />
+                  ) : (
+                    <span className="text-xs text-slate-500">{String(p.aliases || "").split("\n").filter(Boolean).join("、")}</span>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {isAdmin ? (
+                    <input type="number" step="0.01" min="0" value={p.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} className={cx(inputCls, "w-24 text-right")} />
+                  ) : (
+                    Number(p.unitCost).toFixed(2)
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {isAdmin ? (
+                    <input type="number" min="0" value={p.shelfDays} onChange={(e) => set(i, "shelfDays", e.target.value)} className={cx(inputCls, "w-20 text-right")} />
+                  ) : (
+                    p.shelfDays
+                  )}
+                </td>
+                <td className="px-3 py-2">
+                  <input type="checkbox" disabled={!isAdmin} checked={p.active !== false} onChange={(e) => set(i, "active", e.target.checked)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!isAdmin && <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">只有 admin 能改成本。</div>}
+    </section>
+  );
+}
+
+function ExpiryIssues({ machines, machineName, msgById, setToast, setErr, onChange }) {
+  const [filter, setFilter] = useState("outstanding");
+  const [issues, setIssues] = useState([]);
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const qs = filter === "all" ? `from=${mytDate(-30)}` : "status=outstanding";
+      setIssues((await opsCall(`/api/ops/issues?${qs}`)).issues);
+    } catch (e) {
+      setErr(e.message);
+    }
+  }, [filter, setErr]);
+  useEffect(() => { load(); }, [load]);
+
+  const patch = async (i, body, msg) => {
+    setBusy(i.id);
+    try {
+      await opsCall(`/api/ops/issues/${encodeURIComponent(i.id)}`, { method: "PATCH", body: JSON.stringify(body) });
+      setToast(msg);
+      await load();
+      onChange();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <section className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white px-4 py-3">
+        {[["outstanding", "未结案"], ["all", "最近 30 天全部"]].map(([k, v]) => (
+          <button key={k} onClick={() => setFilter(k)} className={cx("rounded px-3 py-1 text-sm", filter === k ? "bg-slate-800 text-white" : "bg-slate-100")}>
+            {v}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-slate-500">
+          群组里回 <span className="font-mono">HABIS #12</span>（没货）/ <span className="font-mono">ISI #12</span>（已补）/ <span className="font-mono">OK #12</span>（误报）也一样。
+        </span>
+      </section>
+
+      {!issues.length && (
+        <section className="rounded border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
+          <Check className="mx-auto mb-2 h-6 w-6 text-emerald-600" />
+          {filter === "outstanding" ? "没有未结案的机器问题。" : "最近 30 天没有机器问题。"}
+        </section>
+      )}
+
+      {issues.map((i) => {
+        const src = msgById.get(i.sourceMsgId);
+        const st = ISSUE_STATUS[i.status];
+        const live = i.status === "open" || i.status === "no_stock";
+        return (
+          <section key={i.id} className={cx("rounded border bg-white", i.status === "no_stock" ? "border-red-200" : live ? "border-amber-200" : "border-slate-200")}>
+            <div className="flex flex-col gap-4 p-4 sm:flex-row">
+              {src?.hasPhoto && (
+                <a href={`/api/ops/media/${encodeURIComponent(src.id)}`} target="_blank" rel="noreferrer" className="shrink-0" title="点开看原图">
+                  <img
+                    src={`/api/ops/media/${encodeURIComponent(src.id)}`}
+                    alt="机器照片"
+                    loading="lazy"
+                    className="h-40 w-40 rounded border border-slate-200 bg-slate-50 object-contain"
+                  />
+                </a>
+              )}
+              <div className="min-w-0 flex-1 space-y-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-base font-semibold">#{i.no}</span>
+                  <Pill tone={st.tone}>{st.label}</Pill>
+                  <span className="text-xs text-slate-500">{i.foundDate}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {i.machineId ? (
+                    <span className="font-medium">{machineName(i.machineId)}</span>
+                  ) : (
+                    <select
+                      value=""
+                      onChange={(e) => patch(i, { machineId: e.target.value }, "已补上机器")}
+                      className={cx(inputCls, "w-48 border-amber-400")}
+                    >
+                      <option value="">{i.machineText ? `「${i.machineText}」是哪台？` : "看不出机器，选一台"}</option>
+                      {machines.filter((m) => m.status !== "retired").map((m) => <option key={m.id} value={m.machineId}>{m.locationName}</option>)}
+                    </select>
+                  )}
+                  <span>{ISSUE_TYPE_LABEL[i.issueType]}</span>
+                  {i.slot && <span>货道 <span className="font-mono">{i.slot}</span></span>}
+                  {i.productText && <span className="text-slate-600">原本放：{i.productText}</span>}
+                </div>
+                {i.detail && <div className="text-xs text-slate-500">{i.detail}</div>}
+                {!live && i.updatedBy && <div className="text-xs text-slate-400">由 {i.updatedBy} 结案</div>}
+              </div>
+              {live && (
+                <div className="flex shrink-0 flex-row gap-2 sm:flex-col">
+                  {i.status === "open" && (
+                    <Btn variant="danger" disabled={busy === i.id} onClick={() => patch(i, { status: "no_stock" }, `#${i.no} 标成没货`)}>没货</Btn>
+                  )}
+                  <Btn variant="primary" disabled={busy === i.id} onClick={() => patch(i, { status: "restocked" }, `#${i.no} 已补货`)}>已补货</Btn>
+                  <Btn disabled={busy === i.id} onClick={() => patch(i, { status: "false_alarm" }, `#${i.no} 标成误报`)}>误报</Btn>
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

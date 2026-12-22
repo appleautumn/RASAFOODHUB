@@ -64,13 +64,19 @@ function mediaDescriptor(content) {
   };
 }
 
-/** 从 Baileys 的讯息物件抽出我们要的那几个栏位。纯函式，好测。 */
-export function extractMessage(m) {
+/**
+ * 从 Baileys 的讯息物件抽出我们要的那几个栏位。纯函式，好测。
+ *
+ * 群组：预设一律不收 —— 这个 CRM 是一对一售后，群组进来只会变噪音。
+ * 例外是 opsGroups 里明确列出的内部营运群组（例如 driver 回报过期的群），
+ * 那些进来要带上 participant（群组里是谁讲的），Worker 才知道是 Khai 还是 Ella。
+ */
+export function extractMessage(m, { opsGroups = new Set() } = {}) {
   const key = m?.key || {};
   const jid = String(key.remoteJid || "");
 
-  // 群组讯息先不处理 —— 这个 CRM 是一对一售后，群组进来只会变噪音
-  if (jid.endsWith("@g.us")) return null;
+  const isGroup = jid.endsWith("@g.us");
+  if (isGroup && !opsGroups.has(jid.toLowerCase())) return null;
 
   const id = String(key.id || "");
   if (!id) return null;
@@ -96,6 +102,7 @@ export function extractMessage(m) {
     // toEpochSeconds 的工作，这里不要自己转 —— 转错了两边规则会不一致。
     timestamp: m?.messageTimestamp ?? null,
     pushName: String(m?.pushName || ""),
+    ...(isGroup ? { group: true, participant: String(key.participant || key.participantAlt || "") } : {}),
     ...(media ? { media } : {}),
   };
 }
@@ -137,6 +144,7 @@ export function createWhatsApp({ config, queue }) {
   let lastError = null;
   let reconnectTimer = null;
   let closing = false;
+  const seenGroups = new Set();
 
   const status = () => ({
     state,
@@ -220,8 +228,18 @@ export function createWhatsApp({ config, queue }) {
       // notify = 即时进讯。append 多半是自己送出后的回填，也一起收。
       if (type !== "notify" && type !== "append") return;
       for (const m of messages || []) {
-        const compact = extractMessage(m);
-        if (compact) queue.push(compact);
+        const compact = extractMessage(m, { opsGroups: config.opsGroups });
+        if (compact) {
+          queue.push(compact);
+          continue;
+        }
+        // 没放行的群组记一次它的 JID —— 要把 driver 群加进 WA_OPS_GROUPS 时，
+        // 从 Railway 日志就查得到那串 ID，不用另外写工具去找。每个群只记一次。
+        const jid = String(m?.key?.remoteJid || "");
+        if (jid.endsWith("@g.us") && !seenGroups.has(jid)) {
+          seenGroups.add(jid);
+          log.info("group_ignored", { jid, hint: "要收这个群，把 jid 加进 WA_OPS_GROUPS" });
+        }
       }
     });
 

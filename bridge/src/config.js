@@ -9,6 +9,20 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 const required = ["WORKER_URL", "WA_BRIDGE_SECRET"];
 
+/**
+ * 把 WA_OPS_GROUPS 那串设定读成一个 Set。逗号、空白、换行分隔都行。
+ * 只收完整的群组 JID（…@g.us），其他字一律丢掉 —— 打错一个字就该是「没放行」，
+ * 不能变成「全部放行」。
+ */
+export function parseGroupList(value) {
+  return new Set(
+    String(value || "")
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => /^[0-9-]+@g\.us$/.test(s))
+  );
+}
+
 function readConfig(envSource = process.env) {
   const missing = required.filter((k) => !String(envSource[k] || "").trim());
   if (missing.length) {
@@ -46,6 +60,10 @@ function readConfig(envSource = process.env) {
     // 抓 2 MB 是因为 base64 会再胖三分之一，加上 JSON 之后还要塞得进
     // 一个 Worker 请求 —— 上限订在这里，比在下游发现 body 太大好查。
     mediaMaxBytes: Number(envSource.MEDIA_MAX_BYTES || 2 * 1024 * 1024),
+
+    // 内部营运群组（driver 回报过期、remote drop）。只有列在这里的群组讯息会
+    // 转给 Worker；没列的群组一律照旧丢掉。格式：120363…@g.us，逗号分隔。
+    opsGroups: parseGroupList(envSource.WA_OPS_GROUPS),
   };
 }
 

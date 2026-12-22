@@ -41,6 +41,7 @@ secret 一律从 `X-Bridge-Secret` **标头**读。放在查询字串里不会�
 | `CF_ACCESS_CLIENT_ID` | | Access Service Token。线上少了它会被 Access 拦在门外 |
 | `CF_ACCESS_CLIENT_SECRET` | | 同上 |
 | `PORT` | | Railway 会自己给 |
+| `WA_OPS_GROUPS` | | 内部营运群组的 JID（`…@g.us`，逗号分隔）。只有这些群组的讯息会转给 Worker 的 Expiry 模组，其他群组照旧不收。不知道 ID 就先在群里发一句，日志的 `group_ignored` 那行有 |
 
 调校用（有预设值，通常不用动）：`QUEUE_MAX` `DRAIN_BATCH`
 `DRAIN_INTERVAL_MS` `RSS_SOFT_LIMIT_MB` `RSS_BACKOFF_FACTOR`
